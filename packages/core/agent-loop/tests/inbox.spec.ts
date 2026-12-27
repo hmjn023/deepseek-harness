@@ -274,6 +274,30 @@ describe('ReactLoopInbox', () => {
     expect(() => { agent.inbox.append('next-step', first) }).toThrow(`message "${first.id}" is already pending`)
   })
 
+  it('claims steering input before the turn and excludes a removed message from notifications', async () => {
+    const { ctx, inbox, session } = await inboxAgent('claim-notifications')
+    const discarded: UserMessage[] = []
+    ctx.on('agent/inbox/discarded', ({ message }) => void discarded.push(message))
+    const claims: { message: UserMessage; turn: number }[] = []
+    ctx.on('agent/inbox/claimed', ({ message, turn }) => void claims.push({ message, turn }))
+    const input = (text: string) => createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+    const turnInput = input('turn')
+    const removed = input('removed')
+    const steering = input('steering')
+    const offset = session.snapshotEvents().length
+    inbox.append('next-turn', turnInput)
+    const insertion = session.snapshotEvents()[offset]
+    expect(insertion?.type).toBe('agent/inbox/spliced')
+    expect(insertion?.data).toStrictEqual({ target: 'next-turn', start: 0, inserted: [turnInput] })
+    inbox.append('next-step', removed)
+    inbox.append('next-step', steering)
+    expect(inbox.remove(removed.id)).toBe(true)
+    expect(inbox.remove(removed.id)).toBe(false)
+    expect(inbox.claim('next-turn', 3)).toEqual([steering, turnInput])
+    expect(discarded).toEqual([removed])
+    expect(claims).toEqual([{ message: steering, turn: 3 }, { message: turnInput, turn: 3 }])
+  })
+
   it('clears both pending lists as durable cancellations', async () => {
     const { ctx, session, agent } = await inboxAgent('clear-inbox')
     const discarded: UserMessage[] = []
