@@ -12,9 +12,9 @@ export type BuildFace = 'host' | 'client'
 /** Paths are repository-relative. Dependencies may pass through packages that emit nothing on this face. */
 export interface BuildImpact {
   packages: string[]
-  targets: string[]
+  targets(): Promise<string[]>
   dependents(changed: Iterable<string>): string[]
-  affected(changed: Iterable<string>, browserOnly?: boolean): string[]
+  affected(changed: Iterable<string>, browserOnly?: boolean): Promise<string[]>
 }
 
 interface Manifest {
@@ -85,7 +85,7 @@ function sourceDependencies(path: string, candidates: string[]): Map<string, boo
  * @param root - Workspace directory.
  * @returns Stable package lists and reverse closures for changed files or directories.
  */
-export async function buildImpacts(root: string): Promise<Record<BuildFace, BuildImpact>> {
+export function buildImpacts(root: string): Record<BuildFace, BuildImpact> {
   const packages = workspacePackageGlobs(globSync(manifests, { cwd: root })).sort()
   const owners = new Map<string, string>()
   const consumers = new Map<string, Set<string>>()
@@ -157,16 +157,19 @@ export async function buildImpacts(root: string): Promise<Record<BuildFace, Buil
     }
     return [...selected].sort()
   }
-  const select = async (face: BuildFace): Promise<BuildImpact> => {
-    const enabled = await Promise.all(packages.map(dir => emits(root, dir, face)))
-    const targets = packages.filter((_, index) => enabled[index])
+  const select = (face: BuildFace): BuildImpact => {
+    // Config factories may initialize plugins and read assets. Only evaluate
+    // those in the reverse closure, after traversing non-emitting packages.
+    async function targets(candidates: string[] = packages): Promise<string[]> {
+      const enabled = await Promise.all(candidates.map(dir => emits(root, dir, face)))
+      return candidates.filter((_, index) => enabled[index])
+    }
     return {
       packages, targets, dependents,
       affected(changed, browserOnly) {
-        const selected = new Set(dependents(changed, browserOnly))
-        return targets.filter(dir => selected.has(dir))
+        return targets(dependents(changed, browserOnly))
       },
     }
   }
-  return { host: await select('host'), client: await select('client') }
+  return { host: select('host'), client: select('client') }
 }
