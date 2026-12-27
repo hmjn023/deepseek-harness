@@ -1,0 +1,108 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import { buildImpacts } from './build-impact.ts'
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'build-impact-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  function write(path: string, text: string) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+  function pkg(dir: string, name: string, extra: Record<string, unknown> = {}, config?: string) {
+    write(`${dir}/package.json`, JSON.stringify({ name, type: 'module', ...extra }))
+    if (config) write(`${dir}/tsdown.config.ts`, `export default ${config}`)
+  }
+  return { root, write, pkg }
+}
+
+const both = '{ entry: ["lib/types/index.js"] }'
+const clientOnly = '({ env }) => [{ entry: env.DSH_BUILD_FACE === "host" ? "" : "lib/types/client.js" }]'
+
+it('selects workspace defaults, unconditional and face-specific entries with the same package roster', async () => {
+  const { root, pkg } = fixture()
+  pkg('vendor/base', 'base')
+  pkg('vendor/im/bot', 'bot', {}, 'async ({ env }) => env.DSH_BUILD_FACE === "client" ? [] : { entry: "worker.js" }')
+  pkg('apps/cli', 'cli', {}, both)
+  pkg('apps/desktop-host', 'desktop-host', {}, both)
+  pkg('apps/desktop', 'desktop', {}, both)
+  pkg('packages/client/static', 'static', {}, clientOnly)
+  pkg('packages/core/dual', 'dual', {}, '[{ entry: "" }, { entry: { other: "other.js" } }]')
+  const { host, client } = await buildImpacts(root)
+  expect(host.targets).toEqual(['apps/cli', 'apps/desktop-host', 'packages/core/dual', 'vendor/base', 'vendor/im/bot'])
+  expect(client.targets).toEqual(['apps/cli', 'packages/client/static', 'packages/core/dual'])
+  expect(host.packages).toEqual([...new Set([...host.targets, ...client.targets])].sort())
+  expect(client.packages).toEqual(host.packages)
+  expect(client.affected([])).toEqual([])
+})
+
+it('follows reverse runtime and project edges through non-emitting packages and cycles', async () => {
+  const { root, pkg, write } = fixture()
+  pkg('vendor/base', 'base')
+  pkg('packages/core/store', 'store', { optionalDependencies: { base: '*' } })
+  pkg('packages/core/adapter', 'adapter', { peerDependencies: { store: '*' } })
+  pkg('packages/client/view', 'view', { dependencies: { panel: '*' } }, clientOnly)
+  pkg('packages/client/panel', 'panel', { dependencies: { view: '*' } }, clientOnly)
+  pkg('packages/core/other', 'other', {}, both)
+  write('packages/client/view/tsconfig.client.json', `{
+    // Project references include imports erased from JavaScript.
+    "references": [{"path":"../../core/adapter/tsconfig.host.json"}],
+  }`)
+  const { host, client } = await buildImpacts(root)
+  const files = ['vendor\\base\\src\\feature.ts', 'vendor/base/src/deleted.ts']
+  expect(host.dependents(files)).toEqual([
+    'packages/client/panel', 'packages/client/view', 'packages/core/adapter', 'packages/core/store', 'vendor/base',
+  ])
+  expect(host.affected(files)).toEqual(['packages/core/adapter', 'packages/core/store', 'vendor/base'])
+  expect(client.affected(files)).toEqual(['packages/client/panel', 'packages/client/view'])
+  expect(client.affected(['packages/client/panel'])).toEqual(['packages/client/panel', 'packages/client/view'])
+})
+
+it('tracks generated remote imports through devDependencies without pulling in test-only consumers', async () => {
+  const { root, pkg, write } = fixture()
+  pkg('packages/api/protocol', '@fixture/protocol')
+  write('packages/api/protocol/tsconfig.json', '{}')
+  pkg('packages/api/remote', '@fixture/remote')
+  pkg('packages/test/support', '@fixture/support')
+  pkg('packages/client/view', 'view', {
+    devDependencies: { '@fixture/remote': 'workspace:*', '@fixture/support': 'workspace:*' },
+  }, clientOnly)
+  write('packages/client/view/tsconfig.json', '{"references":[{"path":"../../api/protocol"}]}')
+  write('packages/client/view/src/client/index.ts', 'export { default } from "@fixture/remote/remote"')
+  write('packages/client/view/tests/example.ts', 'import "@fixture/support"')
+  const { client } = await buildImpacts(root)
+  expect(client.affected(['packages/api/remote/src/index.ts'])).toEqual(['packages/client/view'])
+  expect(client.affected(['packages/api/remote/src/client/index.ts'], true)).toEqual([])
+  expect(client.affected(['packages/api/protocol/src/index.ts'])).toEqual(['packages/client/view'])
+  expect(client.affected(['packages/test/support/src/index.ts'])).toEqual([])
+})
+
+it('covers the official preview catalog and falls back to the entire face for shared or removed owners', async () => {
+  const { root, pkg, write } = fixture()
+  write('packages/client/tsdown.client.ts', 'import { asset } from "./modules/src/assets.ts"')
+  pkg('packages/client/modules', 'modules', {}, clientOnly)
+  pkg('packages/client/ui-plugin-manager', 'manager', {}, both)
+  pkg('packages/core/feature', 'feature')
+  pkg('packages/core/feature-extra', 'more', {}, both)
+  const { host, client } = await buildImpacts(root)
+  expect(host.affected(['packages/core/feature/src/index.ts'])).toEqual(['packages/core/feature'])
+  for (const file of ['docs/preview.svg', 'docs/preview.zh.svg', 'package.json']) {
+    expect(client.affected([`packages/core/feature/${file}`])).toEqual(['packages/client/ui-plugin-manager'])
+  }
+  expect(client.affected(['packages/client/tsdown.client.ts'])).toEqual(client.targets)
+  expect(client.affected(['packages/client/modules/src/assets.ts'])).toEqual(client.targets)
+  expect(client.affected(['packages/client/modules/src/other.ts'])).toEqual(['packages/client/modules'])
+  expect(host.affected(['packages/core/removed/src/index.ts'])).toEqual(host.targets)
+})
+
+it('rejects ambiguous package identity and broken project references instead of narrowing the graph', async () => {
+  const { root, pkg, write } = fixture()
+  pkg('packages/core/a', 'one')
+  pkg('packages/core/b', 'one')
+  await expect(buildImpacts(root)).rejects.toThrow(/duplicate workspace name/)
+  pkg('packages/core/b', 'two')
+  write('packages/core/a/tsconfig.json', '{"references":[')
+  await expect(buildImpacts(root)).rejects.toThrow(/tsconfig.json/)
+})
