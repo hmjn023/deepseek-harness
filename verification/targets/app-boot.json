@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "packages/boot/app-boot/src/**/*.{ts,tsx}"
+  ],
+  "tests": [
+    "packages/boot/app-boot/tests/**/*.spec.{ts,tsx}"
+  ]
+}

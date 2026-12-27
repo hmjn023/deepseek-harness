@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "packages/client/ui-trajectory/src/**/*.{ts,tsx}"
+  ],
+  "tests": [
+    "packages/client/ui-trajectory/tests/**/*.spec.{ts,tsx}"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "packages/experimental/inspector/src/**/*.{ts,tsx}"
+  ],
+  "tests": [
+    "packages/experimental/inspector/tests/**/*.spec.{ts,tsx}"
+  ]
+}
