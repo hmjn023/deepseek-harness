@@ -1,0 +1,82 @@
+# 验证
+
+[English](README.md)
+
+在仓库根目录使用 Node 24，运行 `pnpm run verify:list` 查看已注册的测试，运行 `pnpm run verify` 执行 Vitest 测试和已有的 TLA-ts 模型。变异测试单独运行。使用 `pnpm run verify:self` 检查验证流程本身。
+
+## 添加目标
+
+```sh
+pnpm run verify:init packages/util/deque
+pnpm run verify:baseline deque --sample 20
+# 在包内添加测试。如果功能包含状态转换，再添加模型。
+pnpm run verify deque
+pnpm run verify:compare deque
+pnpm run verify:report
+```
+
+初始化需要已有源代码和单元测试的包。命令在 [targets](targets) 下创建一个 JSON 文件，保留已有文件。在包路径后传入可选名称可避免重名。测量前先缩小匹配范围，每个模式都必须匹配文件。添加测试时保持源文件集合不变。跨包功能应将各包的相关源文件和测试放在同一个目标中。
+
+[共享 Vitest 配置](vitest.config.ts)使用根目录的插件、别名、初始化文件和独立子进程。需要自定义项目配置或浏览器环境的测试应单独评估。在包内编写独立的预期行为。测试范围内的 `*.oracle.spec.ts`, `*.oracle.host.spec.ts`, `*.oracle.client.spec.ts` 和 `*.oracle.spec.tsx` 也可以通过 `verify:oracle` 运行。模型文件 `verification/models/<target>.tla.ts` 或 `<target>-*.tla.ts` 会自动执行。规范由开发者定义。
+
+| `pnpm run` 后的命令 | 功能 |
+|---|---|
+| `verify:test inbox` | 运行所选 Vitest 文件 |
+| `verify:oracle session` | 仅运行预言机文件及其中的回归测试 |
+| `verify:model all` | 检查所有已注册模型 |
+| `verify:changed HEAD --list` | 预览相对指定 Git 版本的已跟踪和未跟踪变更影响的目标 |
+| `verify:changed HEAD` | 执行受影响的测试和模型 |
+| `verify:mutate session` | 对全部五个源文件执行变异测试，额外参数传给 mutator |
+
+目标选择会跟踪本地包依赖，包括测试依赖。共享工具变更会选择所有目标。依赖图以外的跨包测试辅助文件应显式纳入目标。设置 `ORACLE_SEED` 可以覆盖目标配置的种子。原有的 `verify:inbox`、`verify:session` 及其子命令仍可使用。
+
+## 对比测试
+
+`verify:baseline` 默认测量 Inbox 的全部变异或 [Session 的 115 个固定 ID](targets/session.sample.json)。使用 `--full` 测量全部候选，或使用 `--sample N` 在规划后按 ID 排序选择前 N 个有效变异。该选择可复现，但不保证统计代表性。先检查源文件路径和样本量。规划时可能执行少量变异。显式替换已有基线时添加 `--replace`。
+
+`verify:compare` 复用基线选择。源代码、种子、工具版本或变异身份发生变化时无法比较。即使总分提高，只要失去原有检出能力，命令就以非零状态退出。样本不完整也会失败。判定等价变异前应检查详情。两条命令均支持通过 `--from path/to/mutation.json` 导入源代码内容一致的 mutator 报告。历史报告无法确认原始种子或测试文件哈希。
+
+`verify:report` 将索引写入 `.mutator/verification/index.md`。每个目标都有 Markdown 报告、JSON 对比和运行目录。基线与对比使用 mutator API 保存精简的 `summary.json`，省略每个变异体的重复覆盖列表。可运行 `verify:mutate` 获取完整 CLI 报告。清理缓存前应在此忽略目录外备份。单独运行 `verify:mutate` 不会覆盖对比结果。
+
+## 收件箱
+
+安装工作区依赖后，在仓库根目录使用 Node 24 运行 `pnpm run verify:inbox`。先运行[专项 Vitest 测试](targets/inbox.json)。[预言机](../packages/core/agent-loop/tests/oracles/inbox.oracle.spec.ts)在每次操作后，将批次、队列和待处理状态与双数组模型对比。测试使用独立的消息 ID 和内存中的 Session。设置 `ORACLE_SEED` 可重放生成的测试序列。
+
+[TLA-ts 模型](models/inbox.tla.ts)跟踪一条消息的领取、退回、中断、恢复、步骤开始、取消和分叉。它检查队列中的唯一性、领取状态的互斥性、消息去向和终态。模型将成功取消和回合结束视为一个动作。Vitest 负责验证多条消息的顺序和实际 Session 实现。
+
+单独运行 `pnpm run verify:inbox:mutate`，仅对 [inbox.ts](../packages/core/agent-loop/src/inbox.ts) 做变异测试。评分衡量运行时测试的检出能力，已关闭变异体类型检查。报告位于 `.mutator/report/mutation.json`。比较结果时应保持变异体 ID 和测试范围一致。存活的变异体可能与原实现等价，或被仓库中的其他测试覆盖。
+
+## 会话重放
+
+运行 `pnpm run verify:session` 执行[专项测试](targets/session.json)和 [TLA-ts 模型](models/session.tla.ts)。设置 `ORACLE_SEED` 可重放生成的操作历史。[预言机](../packages/session/session-projection/tests/oracles/session.oracle.spec.ts)将内存日志和两个独立的磁盘存储与同一组有序事件及读取范围对照。它将两个批次分别刷盘，重新挂载 JSONL 和 SQLite，检查写句柄首次读取的结果和只读投影，再使用日志前缀的检查点记录，通过内存提供者重放各自的解码日志。它还检查归约器实际处理的事件。测试不涉及检查点文件读写或写入中断后的修复。
+
+模型将持久化日志限制为三个事件，检查替换检查点、版本不兼容和游标超前时的重放位置及计数。模型假定只有一个写入者，且重放期间日志保持不变。
+
+单独运行 `pnpm run verify:session:mutate` 对五个源文件进行变异测试，或重复传入 `--only <id>` 选择固定样本。报告包含未选中的条目，比较时只统计选中的 ID。专项测试不衡量整个仓库的覆盖率。
+
+## 验证优先级
+
+在 Git 工作区根目录运行 `pnpm run verify:rank`，查看 `.mutator/verification/ranking.md` 和 `ranking.json`。报告列出所有 pnpm 工作区成员，并为符合初始化条件的未注册包推荐命令。
+
+静态评分中，分支数占 50 分，直接依赖该包的运行时消费者数占 30 分，两者用 log(1 + 数量) 按工作区最大值归一化。测试稀疏程度占 20 分，按分支数 /（分支数 + 5 × 测试调用数）计算，无分支时为零。权重是经验值，其他包的变化也可能影响分数。
+
+统计范围包括 src 下的 JS/TS 分支及包内 spec/test 文件的 it/test 调用。参数化测试只计一次，跨包测试和自定义封装可能漏计。没有符合条件的源码时保留条目并留空分数。建议文件是尚未注册且分支最多的文件。
+
+按 `verify:init` 默认范围覆盖整个包的有效本地结果，最多可给优先级加 10 分。加分公式为 `10 × (Survived + NoCoverage) / max(20, 计分变异体数量)`，以限制小样本的影响。未测量的包、导入的结果、过期结果和仅覆盖部分文件的结果均不加分。报告同时列出静态排名和调整后的排名。
+
+## 批量测量高优先级包
+
+```sh
+pnpm run verify:batch --list
+pnpm run verify:batch --top 10 --sample 50
+```
+
+使用 `--list` 预览所选包。批量测量会先刷新排名，排除 `vendor/` 和没有分数的条目，再固定本次测量的前 N 个包。默认选择 10 个包，每包抽取 50 个变异体。命令会在 [targets](targets) 下自动注册符合条件的新目标，并在测量后再次刷新排名。
+
+若已有基线仍然有效且样本量与请求一致，命令会复用该基线。不支持的包或不兼容的基线会标记为失败，排名靠后的包不会递补。如需重新测量并覆盖所选基线，请先确认所选范围，再添加 `--replace`。
+
+使用 `--next` 可在选取前 N 个包之前跳过已有有效测量结果的包。运行记录、状态及最终排名保存在本地 `.mutator/verification/batch.json`。
+
+## 带装饰器的源码
+
+验证配置先在 TypeScript 上插入变异，再由装饰器插件生成 JavaScript。生成的类辅助代码可能改变变异 ID，使已执行的方法被误判为未覆盖。若所选变异位于带装饰器的文件中，旧报告和外部导入的结果无法保证转换顺序，排名会将其标记为过期。请先重新测量本地基线，再比较测试。
