@@ -1,0 +1,165 @@
+/** Reuse generated contracts and workspace bundles only after a successful build of the same workspace. */
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import ts from 'typescript'
+import { buildImpacts } from './build-impact.ts'
+import type { Gate } from './run-gates.ts'
+import { repositoryConfigHost } from './ts-project.ts'
+import { typertContributors } from './typert-contributors.ts'
+import { outputDigests } from './verify-compiler-parity.ts'
+
+type Selection = Record<'host-typert' | 'host-bundle' | 'client-bundle', string[]>
+interface Inputs {
+  shared: string
+  sources: Record<string, string>
+  ambient: Record<string, string>
+}
+
+function digest(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+function inputs(
+  root: string,
+  compiler: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  previous?: Inputs,
+): Inputs {
+  const { DSH_CLIENT_GIT_DIRTY: dirty, ...values } = environment
+  const shared = createHash('sha256').update(JSON.stringify([
+    process.version, process.platform, process.arch, process.env.NODE_ENV, compiler, Object.entries(values).sort(),
+  ]))
+  const sources: Record<string, string> = {}
+  const ambient: Record<string, string> = {}
+  // Include untracked source edits. Build products and package manager trees are ignored by Git.
+  const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
+    cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+  }).split('\0').sort()
+  for (const file of files) {
+    if (!file || (file.includes('/') && !/^(apps|packages|vendor|scripts|native|patches)\//.test(file))) continue
+    const path = join(root, file)
+    if (!existsSync(path)) continue
+    const data = readFileSync(path)
+    const hash = digest(data)
+    if (!/^(?:apps\/[^/]+|packages\/[^/]+\/[^/]+|vendor\/(?:im\/)?[^/]+)\/src\//.test(file)
+      || file.startsWith('packages/typert/generator/') || file.endsWith('.d.ts')) {
+      shared.update(JSON.stringify([file, hash]))
+      continue
+    }
+    // The first edit in a clean checkout changes the public badge wherever this define is read.
+    sources[file] = data.includes('DSH_CLIENT_GIT_DIRTY') ? digest(hash + String(dirty)) : hash
+    // Ambient contributions cross the workspace dependency graph. Include their text
+    // in the shared key so ordinary implementation changes can still be local.
+    if (/\.[cm]?tsx?$/.test(file) && data.includes('declare')) {
+      const cached = previous?.sources?.[file] === sources[file] ? previous?.ambient?.[file] : undefined
+      if (cached !== undefined) ambient[file] = cached
+      else {
+        const source = ts.createSourceFile(file, data.toString(), ts.ScriptTarget.Latest)
+        const declarations = source.statements.filter(ts.isModuleDeclaration).map(node => node.getText(source))
+        ambient[file] = declarations.length ? digest(JSON.stringify(declarations)) : ''
+      }
+      if (ambient[file]) shared.update(JSON.stringify([file, ambient[file]]))
+    }
+  }
+  return { shared: shared.digest('hex'), sources, ambient }
+}
+
+function outputs(root: string): string {
+  return digest(JSON.stringify([...outputDigests(root)]))
+}
+
+// A split project compiles its browser-only sources after the Host pass.
+// Shared files and packages without both configs stay in both graphs.
+function clientOnly(root: string, file: string): boolean {
+  if (!file.includes('/src/client/') || !/\.tsx?$/.test(file)) return false
+  const dir = join(root, file.slice(0, file.indexOf('/src/')))
+  const included = (face: string) => {
+    const config = join(dir, 'tsconfig.' + face + '.json')
+    if (!existsSync(config)) return
+    const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, repositoryConfigHost)
+    if (parsed && !parsed.errors.length) return parsed.fileNames.some(name => relative(root, name).replaceAll('\\', '/') === file)
+  }
+  return included('host') === false && included('client') === true
+}
+
+async function select(root: string, previous: Inputs, next: Inputs): Promise<Selection | undefined> {
+  const files = Object.keys(next.sources)
+  if (files.length !== Object.keys(previous.sources).length || files.some(file => !Object.hasOwn(previous.sources, file))) return
+  const changed = files.filter(file => previous.sources[file] !== next.sources[file] && !file.startsWith('apps/web/src/'))
+  if (!changed.length) return { 'host-typert': [], 'host-bundle': [], 'client-bundle': [] }
+  const { host, client } = await buildImpacts(root)
+  const hostChanges = changed.filter(file => !clientOnly(root, file))
+  const affected = new Set(host.dependents(hostChanges))
+  const names = [...typertContributors(root)]
+    .filter(([, owner]) => affected.has(relative(root, owner.dir).replaceAll('\\', '/')))
+    .map(([name]) => name)
+  return { 'host-typert': names, 'host-bundle': host.affected(hostChanges), 'client-bundle': client.affected(changed, !hostChanges.length) }
+}
+
+/**
+ * Preserve all compiler and serial dependencies across steps that have no work.
+ * @param gates - Full artifact or complete build graph.
+ * @param selection - Exact contributor names and bundle directories, omitted for a full build.
+ * @returns Gates with scoped commands and transitive prerequisites.
+ */
+export function narrowGates(gates: Gate[], selection?: Selection): Gate[] {
+  const skipped = new Map<string, string[]>()
+  const result: Gate[] = []
+  for (const gate of gates) {
+    const needs = gate.needs?.flatMap(id => skipped.get(id) ?? [id]) ?? []
+    const next = { ...gate, needs: [...new Set(needs)], env: { ...gate.env, DSH_BUILD_DIRS: undefined as string | undefined } }
+    if (selection && (gate.id === 'host-typert' || gate.id === 'host-bundle' || gate.id === 'client-bundle')) {
+      const targets = selection[gate.id]
+      if (!targets.length) {
+        skipped.set(gate.id, next.needs)
+        continue
+      }
+      if (gate.id === 'host-typert') next.args = [...gate.args, ...targets.flatMap(name => ['--package', name])]
+      else next.env.DSH_BUILD_DIRS = JSON.stringify(targets)
+    }
+    result.push(next)
+  }
+  return result
+}
+
+/**
+ * Consume the last checkpoint before starting work. A failed build cannot authorize reuse.
+ * @param root - Repository root.
+ * @param compiler - Selected compiler description.
+ * @param environment - Resolved public client values.
+ * @returns Optional gate selection and a checkpoint writer for the successful build.
+ */
+export async function incrementalBuild(root: string, compiler: string, environment: Readonly<Record<string, string | undefined>>) {
+  const path = join(root, '.dsh-build/incremental.json')
+  let before: Inputs | undefined
+  let selection: Selection | undefined
+  try {
+    const prior = existsSync(path)
+      ? JSON.parse(readFileSync(path, 'utf8')) as { inputs: Inputs; outputs: string }
+      : undefined
+    before = inputs(root, compiler, environment, prior?.inputs)
+    if (prior && prior.inputs.shared === before.shared && prior.outputs === outputs(root)) {
+      selection = await select(root, prior.inputs, before)
+    }
+  } catch (error) {
+    console.warn('build: using full graph', error)
+  }
+  rmSync(path, { force: true })
+  if (selection) console.log('build: incremental', Object.entries(selection).map(([id, list]) => id + '=' + String(list.length)).join(' '))
+  return {
+    selection,
+    record() {
+      if (!before) return
+      try {
+        const hash = outputs(root)
+        if (JSON.stringify(before) === JSON.stringify(inputs(root, compiler, environment, before))) {
+          writeFileSync(path, JSON.stringify({ inputs: before, outputs: hash }))
+        }
+      } catch (error) {
+        console.warn('build: skipping incremental checkpoint', error)
+      }
+    },
+  }
+}

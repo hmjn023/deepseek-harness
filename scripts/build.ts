@@ -1,6 +1,8 @@
 /**
  * Build repository artifacts, type-check the aggregate test and script programs, or both.
  *
+ * Artifact builds reuse Typert and workspace bundles from the last successful build when
+ * the input graph and prior outputs are intact. Remove .dsh-build/incremental.json to force all gates.
  * `--scope artifacts` emits every artifact and binds the client outputs to their public environment.
  * macOS and Windows builds prepare the host Computer Use helper and, when its toolchain is installed, the animator.
  * `--scope check` type-checks only the Host and Client aggregate programs against the package
@@ -34,6 +36,7 @@ import {
 } from './client-build-environment.ts'
 import { aggregateBuildArgs, aggregateCheckArgs, contractSteps, libraryBuildSteps } from './compile-referenced-projects.ts'
 import type { LibraryStep } from './compile-referenced-projects.ts'
+import { incrementalBuild, narrowGates } from './incremental-build.ts'
 import { pnpmCommand } from './release/process.ts'
 import { defaultParallelism, describeDefaultParallelism } from './parallelism.ts'
 import {
@@ -301,7 +304,8 @@ async function main(): Promise<number> {
   rmSync(resolve(root, CLIENT_BUILD_RECORD_PATH), { force: true })
   const animator = animatorBuild(root, process.platform)
   if (animator.warning !== undefined) console.warn(animator.warning)
-  const gates = buildGates(root, scope, compiler, environment, serial, animator.build)
+  const incremental = await incrementalBuild(root, description, clientEnvironment)
+  const gates = narrowGates(buildGates(root, scope, compiler, environment, serial, animator.build), incremental.selection)
   const exitCode = await runAggregate(name, gates, workers(gates))
   if (exitCode !== 0) return exitCode
   if (stageDshDocs) {
@@ -310,6 +314,7 @@ async function main(): Promise<number> {
     console.log(`build: staged published docs into apps/cli/docs in ${((performance.now() - started) / 1000).toFixed(1)}s`)
   }
   const record = writeClientBuildRecord(root, clientEnvironment)
+  incremental.record()
   console.log(
     `build: recorded ${String(record.artifacts.fileCount)} client artifact(s) with ${String(Object.keys(record.environment).length)} public value(s)`,
   )

@@ -1,0 +1,99 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import { incrementalBuild, narrowGates } from './incremental-build.ts'
+import type { Gate } from './run-gates.ts'
+
+const empty = { 'host-typert': [], 'host-bundle': [], 'client-bundle': [] }
+const owner = 'packages/test/widget'
+const client = owner + '/src/client/index.ts'
+const host = owner + '/src/index.ts'
+const web = 'apps/web/src/main.ts'
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-incremental-'))
+  onTestFinished(() => rmSync(root, { force: true, recursive: true }))
+  execFileSync('git', ['init', '--quiet'], { cwd: root })
+  function write(path: string, content: string) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), content)
+  }
+  write('.gitignore', 'lib/\n.dsh-build/\n')
+  write('pnpm-workspace.yaml', 'packages: ["packages/*/*"]')
+  write(owner + '/package.json', '{"name":"widget","exports":{"./typert":"./lib/typert.host.js"}}')
+  write(owner + '/tsconfig.host.json', '{"files":["src/index.ts"]}')
+  write(owner + '/tsconfig.client.json', '{"files":["src/client/index.ts"]}')
+  write(owner + '/tsdown.config.ts', 'export default { entry: "index.js" }')
+  write(owner + '/lib/index.js', 'initial')
+  write(web, 'original')
+  write(client, 'process.env.DSH_CLIENT_GIT_DIRTY')
+  write(host, 'export {}')
+  mkdirSync(join(root, '.dsh-build'))
+  const start = (env = {}) => incrementalBuild(root, 'compiler', env)
+  return { start, write }
+}
+
+it('runs only browser bundles for split browser edits, including a new dirty badge', async () => {
+  const { start, write } = fixture()
+  const initial = await start()
+  expect(initial.selection).toBeUndefined()
+  initial.record()
+  write(web, 'modified')
+  const browser = await start()
+  expect(browser.selection).toEqual(empty)
+  browser.record()
+  const badge = await start({ DSH_CLIENT_GIT_DIRTY: 'true' })
+  expect(badge.selection).toEqual({ ...empty, 'client-bundle': [owner] })
+  badge.record()
+  write(client, 'modified')
+  const edit = await start({ DSH_CLIENT_GIT_DIRTY: 'true' })
+  expect(edit.selection).toEqual({ ...empty, 'client-bundle': [owner] })
+  edit.record()
+  write(host, 'export const changed = true')
+  expect((await start({ DSH_CLIENT_GIT_DIRTY: 'true' })).selection).toEqual({
+    'host-typert': ['widget'], 'host-bundle': [owner], 'client-bundle': [owner],
+  })
+})
+
+it('never reuses interrupted builds, concurrent edits or different client profiles', async () => {
+  const { start, write } = fixture()
+  const initial = await start()
+  write(web, 'while running')
+  initial.record()
+  const retry = await start()
+  expect(retry.selection).toBeUndefined()
+  retry.record()
+  expect((await start()).selection).toEqual(empty)
+  const interrupted = await start()
+  expect(interrupted.selection).toBeUndefined()
+  interrupted.record()
+  expect((await start({ DSH_CLIENT_VERSION: 'other' })).selection).toBeUndefined()
+})
+
+it.each([
+  [owner + '/lib/index.js', 'tampered'],
+  [owner + '/src/new.ts', 'new'],
+  ['pnpm-lock.yaml', 'changed'],
+  [host, 'declare module "shared" {}'],
+])('falls back to all gates when %s invalidates reuse', async (path, value) => {
+  const { start, write } = fixture()
+  ;(await start()).record()
+  write(path, value)
+  expect((await start()).selection).toBeUndefined()
+})
+
+it('rewires dependencies across omitted gates and clears inherited restrictions', () => {
+  const ids = ['host-typert', 'host-src', 'host-bundle', 'desktop-bundle', 'client-src', 'client-bundle', 'web']
+  const gates: Gate[] = ids.map((id, i) => ({
+    id, label: id, command: id, displayCommand: id, args: [], needs: ids.slice(Math.max(i - 1, 0), i), env: { DSH_BUILD_DIRS: 'bad' },
+  }))
+  expect(narrowGates(gates, empty).map(gate => [gate.id, gate.needs])).toEqual([
+    ['host-src', []], ['desktop-bundle', ['host-src']], ['client-src', ['desktop-bundle']], ['web', ['client-src']],
+  ])
+  expect(narrowGates(gates).every(gate => gate.env?.DSH_BUILD_DIRS === undefined)).toBe(true)
+  const scoped = narrowGates(gates, { ...empty, 'host-typert': ['a', 'b'], 'host-bundle': [owner] })
+  expect(scoped[0]?.args).toEqual(['--package', 'a', '--package', 'b'])
+  expect(scoped[2]?.env?.DSH_BUILD_DIRS).toBe(JSON.stringify([owner]))
+})
