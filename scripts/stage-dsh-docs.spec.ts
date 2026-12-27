@@ -23,6 +23,16 @@ afterEach(() => {
 })
 
 describe('documentation staging', () => {
+  it('finishes every batch and replaces stale assets on restaging', async () => {
+    const source = temporaryRoot()
+    const destination = join(temporaryRoot(), 'out')
+    for (let i = 0; i < 35; i++) write(source, 'images/' + String(i) + '.png', String(i))
+    write(destination, 'images/stale.png', 'old')
+    await stageDshDocs(source, destination, new Set())
+    expect(readdirSync(join(destination, 'images'))).toHaveLength(35)
+    for (let i = 0; i < 35; i++) expect(readFileSync(join(destination, 'images', String(i) + '.png'), 'utf8')).toBe(String(i))
+  })
+
   it('copies published pages, assets, and upgrade guides without the internal trees', async () => {
     const source = join(temporaryRoot(), 'docs')
     const destination = join(temporaryRoot(), 'cli', 'docs')

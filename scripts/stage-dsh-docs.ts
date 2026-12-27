@@ -7,7 +7,7 @@
  * ([decision](../.agents/notes/archived/process/2026-10-08-published-source-and-docs.md)).
  */
 
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JSON_SCHEMA, load as loadYaml } from 'js-yaml'
@@ -70,14 +70,25 @@ export async function stageDshDocs(
   published: ReadonlySet<string> = publishedDocuments(),
 ): Promise<void> {
   await rm(destination, { recursive: true, force: true })
-  const files = await stagedFiles(source, published)
-  for (const file of files) {
-    const target = join(destination, file)
-    await mkdir(dirname(target), { recursive: true })
-    await cp(join(source, file), target)
-  }
-  await mkdir(join(destination, ALWAYS_PUBLISHED_DIRECTORY), { recursive: true })
+  const entries = await stagedFiles(source, published)
+  const files = entries.map(entry => entry.path)
+  const directories = new Set(files.map(file => dirname(join(destination, file))))
+  directories.add(join(destination, ALWAYS_PUBLISHED_DIRECTORY))
+  await inBatches([...directories], async (dir) => { await mkdir(dir, { recursive: true }) })
+  await inBatches(entries, async ({ path, regular }) => {
+    const copy = regular ? copyFile : cp
+    await copy(join(source, path), join(destination, path))
+  })
   await writeFile(join(destination, UPGRADE_GUIDE_INDEX), await upgradeGuideIndex(source, files))
+}
+
+// Bound outstanding file descriptors and drain each batch before reporting a failure.
+async function inBatches<T>(items: T[], run: (item: T) => Promise<void>): Promise<void> {
+  const limit = 16
+  for (let i = 0; i < items.length; i += limit) {
+    const results = await Promise.allSettled(items.slice(i, i + limit).map(run))
+    for (const result of results) if (result.status === 'rejected') throw result.reason
+  }
 }
 
 /** One upgrade guide pair as the generated index lists it. */
@@ -148,10 +159,10 @@ async function guideHeading(path: string): Promise<{ readonly description: strin
  * List the files one stage publishes, in stable path order.
  * @param source - Documentation root to walk.
  * @param published - Source-relative Markdown paths to keep.
- * @returns source-relative POSIX paths of every published file.
+ * @returns source-relative POSIX paths and file kinds for copying.
  */
-async function stagedFiles(source: string, published: ReadonlySet<string>): Promise<string[]> {
-  const files: string[] = []
+async function stagedFiles(source: string, published: ReadonlySet<string>): Promise<{ path: string; regular: boolean }[]> {
+  const files: { path: string; regular: boolean }[] = []
   const walk = async (directory: string): Promise<void> => {
     for (const entry of await readdir(join(source, directory), { withFileTypes: true })) {
       const path = directory === '' ? entry.name : `${directory}/${entry.name}`
@@ -162,11 +173,11 @@ async function stagedFiles(source: string, published: ReadonlySet<string>): Prom
       }
       if (path.endsWith(EXCLUDED_SUFFIX)) continue
       if (path.endsWith('.md') && !published.has(path) && !isUpgradeGuide(path)) continue
-      files.push(path)
+      files.push({ path, regular: entry.isFile() })
     }
   }
   await walk('')
-  return files.sort()
+  return files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
 }
 
 /**
