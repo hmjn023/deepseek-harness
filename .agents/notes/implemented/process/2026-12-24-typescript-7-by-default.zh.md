@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决定
 
-不加配置时，CI 机器（`CI=true`）用官方 TypeScript 7 编译器，其他机器用 tsrs。两者的产物相同。
+本地和 CI 默认都用 tsrs 编译。它比官方 TypeScript 7 编译器占用更少内存，两者的产物相同。设置 `DSH_TYPESCRIPT_COMPILER=typescript7` 即可使用官方编译器。
 
 `DSH_LEGACY_TYPESCRIPT_COMPILER=1` 在任何机器上都选择 TypeScript 6，它取代了实验开关。每个工作流都传递同名的仓库变量，所以设置它不用提交就能让整个 CI 回到 TypeScript 6。PR 的第二次类型检查从实现表中取另一个 TypeScript 大版本，因此使用 TypeScript 6。
 
@@ -24,4 +24,4 @@ Status: implemented
 
 ## 影响
 
-发布的 `lib/types` 文件的文本会变，诊断和文件名不变。没有 `CI=true` 的机器用 tsrs 编译。在不投递文件事件的挂载上，`dev:web` 需要 legacy 开关才能持续更新 `lib/types`。
+发布的 `lib/types` 文件的文本会变，诊断和文件名不变。在不投递文件事件的挂载上，`dev:web` 需要 legacy 开关才能持续更新 `lib/types`。

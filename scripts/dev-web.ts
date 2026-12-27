@@ -476,7 +476,12 @@ if (isMain) {
   // re-emitting lib/types, and the two later stages then rebuild forever from
   // stale input without printing anything.
   const typeArguments = typeStageArguments(compiler, options.pollInterval !== undefined)
-  spawnStage(supervisor, `${typeProgram} --watch`, process.execPath, implementationArgs(compiler, typeArguments), false)
+  // tsrs can defer the first source edit while processing the initial tsdown writes.
+  // Start its watcher after those writes. Its initial build picks up edits made during startup.
+  const watchTypes = (): void => {
+    spawnStage(supervisor, `${typeProgram} --watch`, process.execPath, implementationArgs(compiler, typeArguments), false)
+  }
+  if (compiler !== 'tsrs') watchTypes()
 
   // tsdown's initial builds are awaited before the dist watcher starts so vite's
   // first build reads current lib bundles rather than whatever the last full
@@ -484,9 +489,9 @@ if (isMain) {
   // in its module graph.
   const bundles = await watchClientPlugins(repoRoot, [...pluginDirs, ...libraryDirs], options.pollInterval)
   if (!shutdownRequested()) {
-    // Through the shell's own `watch` script rather than vite's API: vite is not a
-    // repository-root dependency, and the vite root is its working directory,
-    // from which it resolves `public/` and `dist/`.
+    if (compiler === 'tsrs') watchTypes()
+    // Run the shell's own watch script from its package directory so Vite resolves
+    // the shell's configuration, public files and output paths together.
     spawnStage(supervisor, 'vite build --watch', 'pnpm', ['--filter', SHELL_PACKAGE, 'run', 'watch'], false)
     // The same launch vector as the root `dsh` script, so the served Host runs
     // from source exactly as `pnpm dsh web` would.

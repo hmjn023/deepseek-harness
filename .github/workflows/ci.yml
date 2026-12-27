@@ -13,10 +13,9 @@ env:
   DSH_TELEMETRY_DISABLED: '1'
   # Legacy TypeScript 6 compiler switch (scripts/typescript-compiler.ts), set
   # from a repository variable. Every workflow file carries this line, so all
-  # workflows change compilers together. Unset, they compile with the official
-  # TypeScript 7 compiler, and the cross-check job below checks with
-  # TypeScript 6. Set to 1, they compile with TypeScript 6, and the
-  # cross-check job checks with the official TypeScript 7 compiler.
+  # workflows change compilers together. Unset, they compile with tsrs and
+  # the cross-check job below checks with TypeScript 6. Set to 1, they
+  # compile with TypeScript 6 and cross-check with the official TypeScript 7 compiler.
   DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
 
 # A reusable workflow inherits the caller’s name. Keep its group distinct
