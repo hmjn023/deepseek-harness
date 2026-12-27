@@ -1,6 +1,6 @@
 # Verification
 
-[中文](README.zh.md)
+English | [中文](README.zh.md)
 
 From the repository root on Node 24, use `pnpm run verify:list` to inspect registered suites and `pnpm run verify` to run their Vitest suites and available TLA-ts models. Mutation testing is opt-in. Run `pnpm run verify:self` to check the workflow itself.
 
@@ -9,7 +9,6 @@ From the repository root on Node 24, use `pnpm run verify:list` to inspect regis
 ```sh
 pnpm run verify:init packages/util/deque
 pnpm run verify:baseline deque --sample 20
-# Add tests in the package and a model if the feature has state transitions.
 pnpm run verify deque
 pnpm run verify:compare deque
 pnpm run verify:report

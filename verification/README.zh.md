@@ -1,6 +1,6 @@
 # 验证
 
-[English](README.md)
+[English](README.md) | 中文
 
 在仓库根目录使用 Node 24，运行 `pnpm run verify:list` 查看已注册的测试，运行 `pnpm run verify` 执行 Vitest 测试和已有的 TLA-ts 模型。变异测试单独运行。使用 `pnpm run verify:self` 检查验证流程本身。
 
@@ -9,7 +9,6 @@
 ```sh
 pnpm run verify:init packages/util/deque
 pnpm run verify:baseline deque --sample 20
-# 在包内添加测试。如果功能包含状态转换，再添加模型。
 pnpm run verify deque
 pnpm run verify:compare deque
 pnpm run verify:report
