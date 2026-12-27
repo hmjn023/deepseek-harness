@@ -1221,6 +1221,21 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
     expect(() => new WorkspaceAnalyzer({ root, caches }).analyze()).toThrow(TypertAnalysisError)
   })
 
+  it.each([
+    '/** @typert schema */\nexport interface Example { value: string }',
+    'export class Example { @Remote() run() {} }',
+    'export class Example { typertRemote = bindTypertRemote() }',
+    "declare module '@deepseek-ai/cordis' { interface Events { example(): void } }",
+    "declare module '@deepseek-ai/cord\\u0069s' { interface Context { example: string } }",
+  ])('discovers reachable declarations through a plain re-export: %s', (source) => {
+    const root = copyFixture('typert-discovery-')
+    const src = join(root, 'packages/host/src')
+    writeFileSync(join(src, 'index.ts'), "export * from './bridge.js'")
+    writeFileSync(join(src, 'bridge.ts'), "export * from './surface.js'")
+    writeFileSync(join(src, 'surface.ts'), source)
+    expect(new WorkspaceAnalyzer({ root }).discoverPackages().map(item => item.package)).toContain('@fixture/host')
+  })
+
   it('ignores empty Cordis augmentations during package discovery', () => {
     const root = copyFixture('typert-empty-augmentation-')
     const hostRoot = join(root, 'packages/host')

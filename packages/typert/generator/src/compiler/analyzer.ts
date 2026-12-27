@@ -711,20 +711,22 @@ export class WorkspaceAnalyzer {
   private registrationHasSurface(registration: PackageRegistration): boolean {
     const seen = new Set<string>()
     const queue = this.entrySourcePaths(registration)
+    let cache: ts.ModuleResolutionCache | undefined
     while (queue.length > 0) {
       const file = realPath(queue.shift() as string)
       if (seen.has(file) || !isWithin(file, registration.root)) continue
       seen.add(file)
       const source = readFileSync(file, 'utf8')
-      const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
-      if (sourceFileHasSurface(sourceFile)) return true
+      // Skip the AST only when no marker in sourceFileHasSurface can occur.
+      // Escapes can hide identifier and module names. Always follow imports.
+      if (/typert|Remote|\\/.test(source) || (source.includes('cordis') && /Context|Events/.test(source))) {
+        if (sourceFileHasSurface(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true))) return true
+      }
       for (const imported of ts.preProcessFile(source).importedFiles) {
-        const resolved = ts.resolveModuleName(
-          imported.fileName,
-          file,
-          registration.config.parsed.options,
-          ts.sys,
-        ).resolvedModule
+        const options = registration.config.parsed.options
+        cache ??= ts.createModuleResolutionCache(ts.sys.getCurrentDirectory(), name => ts.sys.useCaseSensitiveFileNames
+          ? name : name.toLowerCase(), options)
+        const resolved = ts.resolveModuleName(imported.fileName, file, options, ts.sys, cache).resolvedModule
         if (resolved !== undefined && isWithin(resolved.resolvedFileName, registration.root)) {
           queue.push(resolved.resolvedFileName)
         }
