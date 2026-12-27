@@ -12,8 +12,6 @@ export interface WebOutputChunk {
   modules: Record<string, unknown>
   imports: string[]
   dynamicImports: string[]
-  implicitlyLoadedBefore: string[]
-  referencedFiles: string[]
   viteMetadata?: { importedCss: Set<string>; importedAssets: Set<string> }
 }
 
@@ -32,8 +30,7 @@ export type WebOutputBundle = Record<string, WebOutputChunk | WebOutputAsset>
 export interface WebModuleInfo {
   importedIds: readonly string[]
   dynamicallyImportedIds: readonly string[]
-  isExternal: boolean
-  isIncluded: boolean | null
+  code: string | null
 }
 
 interface AssetReference {
@@ -44,7 +41,7 @@ interface AssetReference {
 
 /** Output graphs are rebuilt each time; cached transforms retain their file-input observations. */
 export class WebProductBundleIsolation {
-  private readonly cssInputs = new Map<string, Set<string>>()
+  private readonly watched = new Map<string, Map<string, Set<string>>>()
   private readonly chunks = new Map<string, WebOutputChunk>()
   private readonly references: AssetReference[] = []
   private readonly workerInputs = new Map<string, Set<string>>()
@@ -64,14 +61,13 @@ export class WebProductBundleIsolation {
     this.inputs.reset()
   }
 
-  /** Replace dependency observations whenever Vite transforms a module again. */
-  cssTransform(module: string): void { this.cssInputs.set(module, new Set<string>()) }
-
-  /** Record the files the actual CSS transform asks Rollup to watch. */
-  cssDependency(module: string, file: string): void {
-    const inputs = this.cssInputs.get(module) ?? new Set<string>()
-    inputs.add(file)
-    this.cssInputs.set(module, inputs)
+  /** Replace one transform's dependencies while preserving other transforms of the same module. */
+  transformInputs(module: string, plugin: string): Set<string> {
+    const transforms = this.watched.get(module) ?? new Map<string, Set<string>>()
+    const files = new Set<string>()
+    transforms.set(plugin, files)
+    this.watched.set(module, transforms)
+    return files
   }
 
   /** Record Vite's asset URL edges without changing their rendered values. */
@@ -88,8 +84,6 @@ export class WebProductBundleIsolation {
         modules: { ...item.modules },
         imports: [...item.imports],
         dynamicImports: [...item.dynamicImports],
-        implicitlyLoadedBefore: [...item.implicitlyLoadedBefore],
-        referencedFiles: [...item.referencedFiles],
         ...(item.viteMetadata === undefined ? {} : { viteMetadata: {
           importedCss: new Set(item.viteMetadata.importedCss),
           importedAssets: new Set(item.viteMetadata.importedAssets),
@@ -98,9 +92,9 @@ export class WebProductBundleIsolation {
     }
   }
 
-  /** Each Vite worker subbuild has one entry and owns its complete watched input set. */
-  workerBundle(bundle: WebOutputBundle, watchedFiles: readonly string[]): void {
-    const inputs = new Set(watchedFiles)
+  /** Associate every worker output with the subbuild’s module graph. */
+  workerBundle(bundle: WebOutputBundle, modules: Iterable<string>): void {
+    const inputs = new Set(modules)
     const entries: string[] = []
     for (const item of Object.values(bundle)) {
       if (item.type === 'chunk') {
@@ -122,8 +116,11 @@ export class WebProductBundleIsolation {
     }
     const outputs = new Map(Object.entries(bundle))
     const aliases = new Map<string, string>()
+    // Rolldown exposes inclusion through emitted chunks, including the CSS wrappers Vite removes.
+    const included = new Set<string>()
     const cssOwners = new Map<string, Set<string>>()
     for (const [file, chunk] of this.chunks) {
+      for (const id of Object.keys(chunk.modules)) included.add(id)
       aliases.set(chunk.preliminaryFileName ?? file, file)
       for (const css of chunk.viteMetadata?.importedCss ?? []) {
         const owners = cssOwners.get(css) ?? new Set<string>()
@@ -153,20 +150,25 @@ export class WebProductBundleIsolation {
     }
     const checkModule = (id: string): void => {
       if (visitedModules.has(id)) return
-      visitedModules.add(id)
       this.inputs.assertInput(id)
       const info = moduleInfo(id)
-      if (info === null) throw new Error(`Web product isolation: module ${id} has no Rollup module record`)
-      if (info.isExternal) throw new Error(`Web product isolation: external module ${id} has no bundled input proof`)
-      if (/\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/i.test(id) && !this.cssInputs.has(id)) {
+      // Rolldown synthesizes this helper after loading the module graph.
+      if (info === null && id === '\0rolldown/runtime.js') return
+      if (info === null) throw new Error(`Web product isolation: module ${id} has no Rolldown module record`)
+      visitedModules.add(id)
+      // At generateBundle every internal module is loaded. Only external modules have null code.
+      if (info.code === null) throw new Error(`Web product isolation: external module ${id} has no bundled input proof`)
+      if (/\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/i.test(id) && !this.watched.get(id)?.has('vite:css')) {
         throw new Error(`Web product isolation: stylesheet ${id} has no recorded transform inputs`)
       }
       if (/[?&](?:sharedworker|worker)(?:&|$)/.test(id)) checkWorker(physicalBundleInput(id) ?? id)
-      for (const file of this.cssInputs.get(id) ?? []) this.inputs.assertInput(file)
+      for (const files of this.watched.get(id)?.values() ?? []) {
+        for (const file of files) this.inputs.assertInput(file)
+      }
       for (const child of [...info.importedIds, ...info.dynamicallyImportedIds]) {
         const childInfo = moduleInfo(child)
-        if (childInfo === null) throw new Error(`Web product isolation: module ${child} has no Rollup module record`)
-        if (childInfo.isIncluded || childInfo.isExternal) checkModule(child)
+        if (childInfo === null) throw new Error(`Web product isolation: module ${child} has no Rolldown module record`)
+        if (included.has(child) || childInfo.code === null) checkModule(child)
       }
     }
     for (const name of queue) {
@@ -178,7 +180,7 @@ export class WebProductBundleIsolation {
       if (this.workerInputs.has(file)) checkWorker(file)
       else if (item.type === 'chunk') {
         for (const id of Object.keys(item.modules)) checkModule(id)
-        queue.push(...item.imports, ...item.dynamicImports, ...item.implicitlyLoadedBefore, ...item.referencedFiles)
+        queue.push(...item.imports, ...item.dynamicImports)
         queue.push(...item.viteMetadata?.importedCss ?? [], ...item.viteMetadata?.importedAssets ?? [])
       } else if (cssOwners.has(file)) {
         for (const id of cssOwners.get(file) ?? []) checkModule(id)

@@ -115,7 +115,7 @@ async function collectClientBundles(
 }
 
 interface ShellConfig {
-  build: { rollupOptions?: { input?: string | string[] | Record<string, string> } }
+  build: { rolldownOptions?: { input?: string | string[] | Record<string, string> } }
 }
 
 interface ViteApi {
@@ -137,7 +137,7 @@ async function collectShell(
     const vitePath = createRequire(resolve(dir, 'package.json')).resolve('vite')
     const vite = await import(pathToFileURL(vitePath).href) as ViteApi
     const config = await vite.resolveConfig({ root: dir, logLevel: 'error' }, 'build', 'production', 'production')
-    const input = config.build.rollupOptions?.input
+    const input = config.build.rolldownOptions?.input
     const entries = typeof input === 'string' ? [input] : Object.values(input ?? {})
     const pages = entries.filter(entry => entry.endsWith('.html'))
     if (pages.length === 0) throw new Error(`browser notices: ${manifest.name} has no HTML build entry`)
@@ -151,10 +151,10 @@ async function collectShell(
         minify: false,
         sourcemap: false,
         reportCompressedSize: false,
-        rollupOptions: {
+        rolldownOptions: {
           input: pages.length === 1 ? pages[0] : pages,
           // Chunk coloring expects full third-party bodies; the disclosure walk stops at their imports.
-          output: { manualChunks: () => undefined },
+          output: { codeSplitting: true },
         },
       },
     })

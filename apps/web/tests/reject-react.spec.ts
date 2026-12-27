@@ -26,7 +26,7 @@ async function bundleShell(files: Readonly<Record<string, string>>): Promise<voi
     ...loaded.config, configFile: false, plugins: [...plugins, externalPackages],
     worker: { ...loaded.config.worker, plugins: () => [...workerPlugins?.() ?? [], externalPackages] },
     root, logLevel: 'silent',
-    build: { write: false, rollupOptions: { input: join(root, 'entry.js') } },
+    build: { write: false, rolldownOptions: { input: join(root, 'entry.js') } },
   })
 }
 

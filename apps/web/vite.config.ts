@@ -100,9 +100,7 @@ function emitPreviewPage(): Plugin {
  * families (math, highlight, markdown) that change only on dependency bumps.
  * Only packages workspace code imports DIRECTLY need listing: their private
  * transitive dependencies (oniguruma machinery, character tables, …) are
- * imported solely by these and rollup's chunk coloring pulls them into
- * vendor automatically. A dependency shared with index-side code falls back
- * to index — a few kB of dilution, never a correctness problem. Anything not
+ * included by Rolldown's recursive group matching. Anything not
  * listed (the vendored cordis workspace, tiny helpers like anser/clsx, all
  * workspace code) stays in the default `index` chunk, so editing shell code
  * re-hashes only index and returning clients keep the cached vendor chunk.
@@ -151,10 +149,11 @@ const FONT_EXTENSIONS: readonly string[] = ['.woff2', '.woff', '.ttf']
  * `node_modules/`. pnpm nests the real package under an inner node_modules.
  */
 function npmPackageOf(id: string): string | undefined {
-  const parts = id.split('/node_modules/')
-  if (parts.length === 1) return undefined
-  const [first, second] = parts[parts.length - 1].split('/')
-  if (first.startsWith('.')) return undefined // .pnpm store segment, not a package
+  const marker = '/node_modules/'
+  const index = id.lastIndexOf(marker)
+  if (index < 0) return undefined
+  const [first, second] = id.slice(index + marker.length).split('/')
+  if (!first || first.startsWith('.')) return undefined // .pnpm store segment, not a package
   if (first.startsWith('@')) return second === undefined ? undefined : `${first}/${second}`
   return first
 }
@@ -171,11 +170,10 @@ export default defineConfig({
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
-    // The worker bootstrap holds its page at top-level await; Vite's default
-    // `modules` target (es2020-era) rejects that syntax.
+    // The preview worker bootstrap uses top-level await, which requires ES2022.
     target: 'es2022',
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         index: src('./index.html'),
         // Standalone entry, not an index.html script tag: Vite folds every
@@ -193,7 +191,7 @@ export default defineConfig({
         // Output layout: the two main chunks stay at assets/ root; lazy
         // @shikijs/langs grammar chunks group under assets/langs/; fonts
         // (all KaTeX faces referenced by vendor.css) group under
-        // assets/fonts/. Sourcemaps need no arrangement: rollup writes each
+        // assets/fonts/. Sourcemaps need no arrangement: Rolldown writes each
         // .map next to its js and references it by bare relative filename.
         chunkFileNames(chunk): string {
           // Grammar chunks are recognized by their member modules, not the
@@ -210,13 +208,15 @@ export default defineConfig({
           const isFont = FONT_EXTENSIONS.some(ext => fileName.endsWith(ext))
           return isFont ? 'assets/fonts/[name]-[hash][extname]' : 'assets/[name]-[hash][extname]'
         },
-        manualChunks(id: string): string | undefined {
-          const pkg = npmPackageOf(id)
-          if (pkg === undefined) return undefined // workspace + vendored cordis: index
-          if (pkg === '@shikijs/langs') {
-            return BOOT_GRAMMAR_FILES.some(file => id.endsWith(`/${file}`)) ? 'vendor' : undefined
-          }
-          return VENDOR_PACKAGES.has(pkg) ? 'vendor' : undefined
+        codeSplitting: {
+          groups: [{
+            name: 'vendor',
+            test(id) {
+              const pkg = npmPackageOf(id)
+              if (pkg === '@shikijs/langs') return BOOT_GRAMMAR_FILES.some(file => id.endsWith(`/${file}`))
+              return pkg !== undefined && VENDOR_PACKAGES.has(pkg)
+            },
+          }],
         },
       },
     },
@@ -225,7 +225,7 @@ export default defineConfig({
     // Worker bundles take their own plugin list; the React rule covers them too.
     plugins: () => [rejectShellReact()],
     // The preview worker rides dist/preview/ with the rest of that surface.
-    rollupOptions: { output: { entryFileNames: 'preview/[name]-[hash].js' } },
+    rolldownOptions: { output: { entryFileNames: 'preview/[name]-[hash].js' } },
   },
   resolve: {
     // Workspace packages are consumed as built lib products: each resolves
