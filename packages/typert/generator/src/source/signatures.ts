@@ -1,6 +1,5 @@
 /** Written declarations, their documentation and references in the printed signature. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import { sourceFunction } from './access.ts'
 import type { SourceDeclarations } from './declarations.ts'
@@ -22,24 +21,26 @@ type NamedType = ts.ClassLikeDeclaration | ts.InterfaceDeclaration | ts.TypeAlia
 
 /**
  * Select declarations that can contribute the type side of a symbol.
+ * @param syntax - Syntax operations of the compiler that owns these nodes.
  * @param node - declaration candidate in the current Program.
  * @returns whether this declaration can supply a named type in a signature.
  */
-export function namedType(node: ts.Node): node is NamedType {
+export function namedType(syntax: typeof ts, node: ts.Node): node is NamedType {
   return syntax.isClassLike(node) || syntax.isInterfaceDeclaration(node) || syntax.isTypeAliasDeclaration(node)
     || syntax.isEnumDeclaration(node)
 }
 
 /** An embedded implementation is not part of a declaration signature. */
-function containsBody(node: ts.Node): boolean {
+function containsBody(syntax: typeof ts, node: ts.Node): boolean {
   return (syntax.isFunctionLike(node) && 'body' in node && node.body !== undefined) || syntax.isClassLike(node)
-    || syntax.forEachChild(node, containsBody) === true
+    || syntax.forEachChild(node, item => containsBody(syntax, item)) === true
 }
 
 /** An explicit undefined constituent already documents how to request the default. */
-function includesUndefined(type: ts.TypeNode): boolean {
-  if (syntax.isParenthesizedTypeNode(type)) return includesUndefined(type.type)
-  return type.kind === syntax.SyntaxKind.UndefinedKeyword || (syntax.isUnionTypeNode(type) && type.types.some(includesUndefined))
+function includesUndefined(syntax: typeof ts, type: ts.TypeNode): boolean {
+  if (syntax.isParenthesizedTypeNode(type)) return includesUndefined(syntax, type.type)
+  return type.kind === syntax.SyntaxKind.UndefinedKeyword
+    || (syntax.isUnionTypeNode(type) && type.types.some(item => includesUndefined(syntax, item)))
 }
 
 /**
@@ -53,6 +54,7 @@ function includesUndefined(type: ts.TypeNode): boolean {
 export function withTypeLinks(
   input: SourceFactsInput, index: SourceDeclarations, items: Iterable<SourceItem>,
 ): SourceItem[] {
+  const { syntax } = input
   const { itemByNode: nodes } = index
   const references = new WeakMap<ts.Identifier, string>()
   const print = (node: ts.Node) => input.printSource([node], references).text
@@ -61,7 +63,7 @@ export function withTypeLinks(
     const value = input.checker.getConstantValue(member)
     if (value !== undefined) return `${key} = ${typeof value === 'string' ? JSON.stringify(value) : String(value)}`
     if (!member.initializer) return key
-    const expression = containsBody(member.initializer) ? '<computed>' : print(member.initializer)
+    const expression = containsBody(syntax, member.initializer) ? '<computed>' : print(member.initializer)
     return `${key} = ${expression}`
   }
   const surfaces = new Map<string, Surface>()
@@ -78,7 +80,7 @@ export function withTypeLinks(
     let target: SourceItem | undefined
     for (const part of symbol.declarations ?? []) {
       const declaration = syntax.isEnumMember(part) ? part.parent : part
-      if (namedType(declaration) !== wantType) continue
+      if (namedType(syntax, declaration) !== wantType) continue
       const file = declaration.getSourceFile().fileName
       if (/[\\/]node_modules[\\/]/u.test(file) || !input.packageOf(file)) continue
       const item = index.ref(declaration)
@@ -149,7 +151,7 @@ export function withTypeLinks(
         if (!type) continue
         parts.push(': ')
         // A default before a required argument accepts undefined but still occupies a position.
-        if (param.initializer && !optional && !includesUndefined(type)) {
+        if (param.initializer && !optional && !includesUndefined(syntax, type)) {
           if (syntax.isFunctionTypeNode(type) || syntax.isConstructorTypeNode(type)
             || syntax.isConditionalTypeNode(type)) parts.push('(', type, ')')
           else parts.push(type)
@@ -168,7 +170,7 @@ export function withTypeLinks(
     // Symbol names omit literal quoting and can include Program-local numbers for computed keys.
     let spelling = item.name
     if (name && (syntax.isStringLiteral(name) || syntax.isComputedPropertyName(name))) {
-      spelling = containsBody(name) ? '<computed>' : print(name)
+      spelling = containsBody(syntax, name) ? '<computed>' : print(name)
     }
     let label = `${readonly ? 'readonly ' : ''}${spelling}${optional}`
     if (abstract && item.kind === 'member') {
@@ -188,7 +190,7 @@ export function withTypeLinks(
         heritage.push(clause.token === syntax.SyntaxKind.ExtendsKeyword ? ' extends ' : ' implements ')
         for (const [index, type] of clause.types.entries()) {
           if (index) heritage.push(', ')
-          heritage.push(containsBody(type) ? '<computed>' : type)
+          heritage.push(containsBody(syntax, type) ? '<computed>' : type)
         }
       }
       add(`${abstract ? 'abstract ' : ''}${item.form} ${label}`, ...generics(node.typeParameters), ...heritage)
@@ -206,7 +208,7 @@ export function withTypeLinks(
       || syntax.isParameter(node) || syntax.isPropertyAssignment(node)) {
       if (!syntax.isPropertyAssignment(node) && node.type) add(`${label}: `, node.type)
       else {
-        const value = !syntax.isPropertySignature(node) && sourceFunction(node.initializer)
+        const value = !syntax.isPropertySignature(node) && sourceFunction(syntax, node.initializer)
         if (value) callable(value)
         else add(label)
       }

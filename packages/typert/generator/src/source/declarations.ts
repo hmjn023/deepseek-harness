@@ -1,6 +1,5 @@
 /** Declaration identities and source queries scoped to one borrowed TypeScript checker. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import type { SourceLocation } from '../model/model.ts'
 import { isValueWrapper, sourceCallee, sourceFunction, sourceValue } from './access.ts'
@@ -8,7 +7,8 @@ import type { SourceItem, SourceRange, SourceTypeUse } from './model.ts'
 import { typeOccurrences } from './references.ts'
 import { namedType, withTypeLinks } from './signatures.ts'
 
-function memberDeclaration(node: ts.Node): node is ts.MethodDeclaration | ts.MethodSignature | ts.PropertyDeclaration | ts.PropertySignature
+function memberDeclaration(syntax: typeof ts, node: ts.Node): node is ts.MethodDeclaration | ts.MethodSignature
+  | ts.PropertyDeclaration | ts.PropertySignature
   | ts.GetAccessorDeclaration | ts.SetAccessorDeclaration | ts.ConstructorDeclaration
   | ts.ParameterPropertyDeclaration | ts.PropertyAssignment | ts.ShorthandPropertyAssignment {
   return syntax.isMethodDeclaration(node) || syntax.isMethodSignature(node) || syntax.isPropertyDeclaration(node)
@@ -19,7 +19,7 @@ function memberDeclaration(node: ts.Node): node is ts.MethodDeclaration | ts.Met
 }
 
 /** TypeScript also represents destructuring assignment targets as object literals. */
-function assignmentTarget(node: ts.Node): boolean {
+function assignmentTarget(syntax: typeof ts, node: ts.Node): boolean {
   while (syntax.isObjectLiteralExpression(node.parent) || syntax.isPropertyAssignment(node.parent)
     || syntax.isArrayLiteralExpression(node.parent) || syntax.isSpreadElement(node.parent)) node = node.parent
   const { parent } = node
@@ -74,13 +74,14 @@ export class SourceDeclarations {
 
   /** Preserve exported ids and distinguish nested declarations by their enclosing names, not line numbers. */
   private symbolPath(symbol: ts.Symbol, base: string = this.input.symbolId(symbol)): string {
+    const { syntax } = this.input
     const declaration = symbol.declarations?.[0]
     if (!declaration || syntax.isSourceFile(declaration)
       || syntax.isSourceFile(declaration.parent) || (syntax.isVariableDeclaration(declaration)
       && syntax.isVariableStatement(declaration.parent.parent) && syntax.isSourceFile(declaration.parent.parent.parent))) return base
     const scope: string[] = []
     for (let node = declaration.parent; !syntax.isSourceFile(node); node = node.parent) {
-      if (!namedType(node) && !syntax.isFunctionLike(node) && !memberDeclaration(node) && !syntax.isModuleDeclaration(node)
+      if (!namedType(syntax, node) && !syntax.isFunctionLike(node) && !memberDeclaration(syntax, node) && !syntax.isModuleDeclaration(node)
         && !syntax.isVariableDeclaration(node) && !syntax.isParameter(node)) continue
       const name = syntax.getNameOfDeclaration(node)
       if (!name || syntax.isComputedPropertyName(name) || !('text' in name)) continue
@@ -92,9 +93,10 @@ export class SourceDeclarations {
 
   /** A class uses its own name, or its direct const binding when anonymous. */
   private className(node: ts.ClassLikeDeclaration): ts.Identifier | undefined {
+    const { syntax } = this.input
     if (node.name) return node.name
     let expression: ts.Node = node
-    while (isValueWrapper(expression.parent)) expression = expression.parent
+    while (isValueWrapper(syntax, expression.parent)) expression = expression.parent
     const binding = expression.parent
     if (syntax.isVariableDeclaration(binding) && syntax.isIdentifier(binding.name)
       && syntax.isVariableDeclarationList(binding.parent) && (binding.parent.flags & syntax.NodeFlags.Const)) return binding.name
@@ -102,6 +104,7 @@ export class SourceDeclarations {
 
   /** The unique-symbol type points to the key's declaration even through an import alias or a static property. */
   private uniqueKey(name: ts.ComputedPropertyName): { name: string; path: string } | undefined {
+    const { syntax } = this.input
     const type = this.input.checker.getTypeAtLocation(name.expression)
     if (!(type.flags & syntax.TypeFlags.UniqueESSymbol)) return undefined
     const raw = type.getSymbol()
@@ -116,13 +119,14 @@ export class SourceDeclarations {
    * @returns the identity of this written part, or undefined for external and unsupported nodes.
    */
   ref(node: ts.Node): SourceItem | undefined {
-    if (!namedType(node) && !memberDeclaration(node) && !syntax.isEnumMember(node)
+    const { syntax } = this.input
+    if (!namedType(syntax, node) && !memberDeclaration(syntax, node) && !syntax.isEnumMember(node)
       && !syntax.isFunctionDeclaration(node) && !syntax.isVariableDeclaration(node)) return undefined
     const { input, nodes, declarations } = this
     if (nodes.has(node)) return nodes.get(node)
     const { checker } = input
     const pkg = input.packageOf(node.getSourceFile().fileName)
-    if (pkg === undefined || (syntax.isVariableDeclaration(node) && !sourceFunction(node.initializer))) {
+    if (pkg === undefined || (syntax.isVariableDeclaration(node) && !sourceFunction(syntax, node.initializer))) {
       nodes.set(node, undefined)
       return undefined
     }
@@ -132,15 +136,15 @@ export class SourceDeclarations {
     const callable = property && checker.getNonNullableType(checker.getTypeAtLocation(node)).getCallSignatures().length > 0
     if (objectField) {
       // Keep object literal containers for nested members, not ordinary data fields.
-      if (!callable && !(syntax.isPropertyAssignment(node) && syntax.isObjectLiteralExpression(sourceValue(node.initializer))))
+      if (!callable && !(syntax.isPropertyAssignment(node) && syntax.isObjectLiteralExpression(sourceValue(syntax, node.initializer))))
         return undefined
-      if (assignmentTarget(node)) return undefined
+      if (assignmentTarget(syntax, node)) return undefined
     }
     const name = syntax.isClassLike(node) ? this.className(node) : syntax.getNameOfDeclaration(node)
     const parent = syntax.isParameter(node) ? node.parent.parent : node.parent
-    const owner = namedType(parent) ? this.ref(parent)?.id : undefined
+    const owner = namedType(syntax, parent) ? this.ref(parent)?.id : undefined
     let kind: SourceItem['kind']
-    if (namedType(node)) kind = 'type'
+    if (namedType(syntax, node)) kind = 'type'
     else if (syntax.isConstructorDeclaration(node)) kind = 'constructor'
     else if (syntax.isFunctionDeclaration(node) || syntax.isVariableDeclaration(node)) kind = 'function'
     else kind = 'member'
@@ -191,7 +195,7 @@ export class SourceDeclarations {
       this.memberNames.set(nameAt.file, names)
     }
     const ownsName = nameAt !== undefined && (nameAt.line !== at.line || nameAt.column !== at.column)
-    const block = memberDeclaration(node) ? parent.parent : parent
+    const block = memberDeclaration(syntax, node) ? parent.parent : parent
     const module = syntax.isModuleBlock(block) && syntax.isModuleDeclaration(block.parent) && syntax.isStringLiteral(block.parent.name)
       ? block.parent.name.text : undefined
     const earlier = declarations.get(identity)
@@ -264,9 +268,10 @@ export class SourceDeclarations {
    * @returns its indexed owner, not an enclosing function that only accepts or returns the signature.
    */
   signatureOwner(declaration: ts.SignatureDeclaration | ts.JSDocSignature): SourceItem | undefined {
+    const { syntax } = this.input
     if (syntax.isFunctionExpression(declaration) || syntax.isArrowFunction(declaration)) {
       let parent = declaration.parent
-      while (isValueWrapper(parent)) parent = parent.parent
+      while (isValueWrapper(syntax, parent)) parent = parent.parent
       return this.ref(parent)
     }
     if (!syntax.isCallSignatureDeclaration(declaration) && !syntax.isFunctionTypeNode(declaration)) return this.ref(declaration)

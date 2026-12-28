@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, cpSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { API } from 'typescript7/sync'
 import { expect, it, onTestFinished } from 'vitest'
+import { WorkspaceTypertGenerator } from '../packages/typert/generator/src/workspace.ts'
+import { nativeProgram } from './typert-native-program.ts'
 import { removeFixtureSafely } from './test-fixture-cleanup.ts'
 import { analyzeTypert, typertBackend } from './typert-analysis.ts'
 import { writeTypertWorkspace } from './typert-workspace.fixture.ts'
@@ -91,4 +94,31 @@ it('runs the default Host generator without loading other compiler SDKs', () => 
     cwd: import.meta.dirname, encoding: 'utf8', timeout: 25_000,
   })
   expect(stdout.trim()).toBe('1')
+}, 30_000)
+
+it('keeps compiler sessions independent during a nested workspace analysis', () => {
+  const root = mkdtempSync(join(tmpdir(), 'typert-nested-'))
+  onTestFinished(() => { removeFixtureSafely(root) })
+  writeTypertWorkspace(root)
+  const expected = analyzeTypert(root, 'ts6')
+  const api = new API({ cwd: root })
+  try {
+    const compiler = nativeProgram(api)
+    let nested: typeof expected | undefined
+    const generator = new WorkspaceTypertGenerator(root, {
+      checkDiagnostics: false,
+      rejectBuildOutputs: true,
+      nativeHost: {
+        ...compiler,
+        open(roots, options) {
+          nested = analyzeTypert(root, 'ts6')
+          return compiler.open(roots, options)
+        },
+      },
+    })
+    expect(generator.generateWithModel(['@fixture/probe'], ['host'])).toEqual(expected)
+    expect(nested).toEqual(expected)
+  } finally {
+    api.close()
+  }
 }, 30_000)

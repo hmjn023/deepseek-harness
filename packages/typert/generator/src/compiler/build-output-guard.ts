@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type ts from 'typescript'
-import { syntax, nativeHost } from './runtime.ts'
+import { legacySyntax, type HostCompiler } from './runtime.ts'
 
 /** One program file that a workspace package's `lib/` holds, with the imports that load it. */
 export interface BuildOutputLoad {
@@ -41,6 +41,7 @@ export interface BuildOutputImporter {
  * @param root - workspace root.
  * @param host - module resolution host of the program.
  * @param virtual - declarations supplied by this program's in-memory overlay, not read from disk; defaults to empty.
+ * @param nativeHost - Native compiler used to construct this program, if any.
  * @returns loads in file-path order; empty when every workspace file comes from source.
  */
 export function findBuildOutputLoads(
@@ -48,7 +49,9 @@ export function findBuildOutputLoads(
   root: string,
   host: ts.ModuleResolutionHost,
   virtual: ReadonlySet<ts.SourceFile> = new Set(),
+  nativeHost?: HostCompiler,
 ): BuildOutputLoad[] {
+  const syntax = nativeHost?.syntax ?? legacySyntax()
   const classifier = new BuildOutputClassifier(root, virtual)
   const outputs = new Map<string, BuildOutputImporter[]>()
   for (const sourceFile of program.getSourceFiles()) {
@@ -91,6 +94,7 @@ export interface UnresolvedWorkspaceImport {
  * @param root - workspace root.
  * @param host - module resolution host of the program.
  * @param virtual - declarations whose imports must be checked even though their paths are under `lib/`; defaults to empty.
+ * @param nativeHost - Native compiler used to construct this program, if any.
  * @returns unresolved imports in file and specifier order.
  */
 export function findUnresolvedWorkspaceImports(
@@ -98,7 +102,9 @@ export function findUnresolvedWorkspaceImports(
   root: string,
   host: ts.ModuleResolutionHost,
   virtual: ReadonlySet<ts.SourceFile> = new Set(),
+  nativeHost?: HostCompiler,
 ): UnresolvedWorkspaceImport[] {
+  const syntax = nativeHost?.syntax ?? legacySyntax()
   const classifier = new BuildOutputClassifier(root, virtual)
   const options = program.getCompilerOptions()
   const cache = syntax.createModuleResolutionCache(root, file => file, options)
@@ -110,7 +116,7 @@ export function findUnresolvedWorkspaceImports(
       if (specifier.startsWith('.') || isAbsolute(specifier) || specifier.includes(':')) continue
       if (syntax.resolveModuleName(specifier, sourceFile.fileName, options, host, cache).resolvedModule !== undefined) continue
       const packageRoot = classifier.linkedWorkspacePackage(sourceFile.fileName, packageNameOf(specifier))
-      if (packageRoot === undefined || resolvesAmbientModule(program, sourceFile, reference)) continue
+      if (packageRoot === undefined || resolvesAmbientModule(syntax, program, sourceFile, reference)) continue
       const source = exportSource(packageRoot, specifier)
       found.push({
         file: classifier.display(sourceFile.fileName),
@@ -123,7 +129,7 @@ export function findUnresolvedWorkspaceImports(
 }
 
 // File resolution does not see ambient module declarations. Ask the checker about this exact import site.
-function resolvesAmbientModule(program: ts.Program, file: ts.SourceFile, reference: ts.FileReference): boolean {
+function resolvesAmbientModule(syntax: typeof ts, program: ts.Program, file: ts.SourceFile, reference: ts.FileReference): boolean {
   function visit(node: ts.Node): boolean | undefined {
     if (reference.pos < node.pos || reference.pos >= node.end) return undefined
     if (syntax.isStringLiteralLike(node) && node.text === reference.fileName) {

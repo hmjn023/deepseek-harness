@@ -1,6 +1,5 @@
 /** Print authored syntax without confusing source offsets with positions after formatting. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 
 type Targets = Pick<ReadonlyMap<ts.Identifier, string>, 'get'>
 type Span = { start: number; end: number; target: string }
@@ -10,9 +9,10 @@ type SourcePrinter = (parts: readonly (string | ts.Node)[], identifiers: Targets
  * Create a printer for a synchronous source reader. The public TypeScript printer exposes
  * node substitution but not the writer position. Substitute only selected identifiers and
  * restore their original spelling in emission order, after whitespace and comments change.
+ * @param syntax - Syntax operations of the compiler that owns these nodes.
  * @returns a printer that maps selected identifiers to UTF-16 ranges in the combined text.
  */
-export function createSourcePrinter(): SourcePrinter {
+export function createSourcePrinter(syntax: typeof ts): SourcePrinter {
   const tokens: { node: ts.Identifier; target: string }[] = []
   let selected: Targets
   let marker: string

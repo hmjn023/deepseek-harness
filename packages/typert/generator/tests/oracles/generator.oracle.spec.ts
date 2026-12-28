@@ -78,7 +78,7 @@ it('distinguishes stored fields from ordinary constructor parameters', () => {
   if (!node || !ts.isClassDeclaration(node)) throw new Error('Missing class')
   const [field, ctor] = node.members
   if (!field || !ctor || !ts.isConstructorDeclaration(ctor)) throw new Error('Missing members')
-  expect([field, ...ctor.parameters].map(member => fieldDeclaration(member))).toEqual([true, true, false])
+  expect([field, ...ctor.parameters].map(member => fieldDeclaration(ts, member))).toEqual([true, true, false])
 })
 
 function fixture() {

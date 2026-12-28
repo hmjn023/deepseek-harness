@@ -1,6 +1,5 @@
 /** One source analysis per borrowed compiler face. Only the synchronous projection sees syntax nodes. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import type { SourceLocation, TypertFace } from '../model/model.ts'
 import type { SourceAccess } from './access.ts'
@@ -189,6 +188,7 @@ export type SourceProjection<T> = (context: SourceContext) => {
  * @returns a projection or the compiler-independent snapshot.
  */
 export function analyzeSourceFace<T>(input: SourceFactsInput, project?: SourceProjection<T>): SourceSnapshot | T {
+  const { syntax } = input
   const index = new SourceDeclarations(input)
   const members = new SourceMembers(input, index)
   const plan = project?.({ face: input.face, exportsAt: file => input.exportsAt(file) })

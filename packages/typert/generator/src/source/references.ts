@@ -1,11 +1,10 @@
 /** Explicit references to indexed types in the borrowed Program's authored workspace sources. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import type { SourceDeclarations } from './declarations.ts'
 import type { SourceItem, SourceTypeUse } from './model.ts'
 
-function meaning(node: ts.Identifier): SourceTypeUse['kind'] | undefined {
+function meaning(syntax: typeof ts, node: ts.Identifier): SourceTypeUse['kind'] | undefined {
   const parent = node.parent
   if (syntax.isImportSpecifier(parent)) return node === parent.name ? 'import' : undefined
   if (syntax.isImportClause(parent) || syntax.isImportEqualsDeclaration(parent)) return 'import'
@@ -30,6 +29,7 @@ function meaning(node: ts.Identifier): SourceTypeUse['kind'] | undefined {
 export function typeOccurrences(
   input: SourceFactsInput, index: SourceDeclarations, declarations: Pick<ReadonlyMap<ts.Symbol, SourceItem>, 'get'>,
 ): SourceTypeUse[] {
+  const { syntax } = input
   const { checker } = input
   const { itemByNode: nodes } = index
   const uses: SourceTypeUse[] = []
@@ -50,7 +50,7 @@ export function typeOccurrences(
     const item = targets.get(raw)
     if (!item || raw.declarations?.some(d => syntax.getNameOfDeclaration(d) === node && !syntax.isImportSpecifier(d)
       && !syntax.isImportClause(d) && !syntax.isImportEqualsDeclaration(d))) return
-    const kind = doc ? 'doc' : meaning(node)
+    const kind = doc ? 'doc' : meaning(syntax, node)
     if (!kind || ((kind === 'query' || kind === 'value') && item.form !== 'class' && item.form !== 'enum')) return
     uses.push({ target: item.id, package: pkg, at: index.range(node), kind,
       ...(container ? { container: container.id, enclosing: container.name } : {}) })

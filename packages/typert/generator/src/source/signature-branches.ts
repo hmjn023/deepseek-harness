@@ -1,10 +1,9 @@
 /** Call signature identities from one compiler face, including deferred generic branches. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 
 /** Uninstantiated conditional types can hide both members and call signatures from the enclosing type. */
-function branches(checker: ts.TypeChecker, type: ts.Type): ReadonlySet<ts.Type> {
+function branches(syntax: typeof ts, checker: ts.TypeChecker, type: ts.Type): ReadonlySet<ts.Type> {
   const types = new Set([type])
   for (const part of types) {
     if (part.isUnionOrIntersection()) {
@@ -28,15 +27,16 @@ function branches(checker: ts.TypeChecker, type: ts.Type): ReadonlySet<ts.Type> 
 export function sourceCallDeclarations(
   input: SourceFactsInput, type: ts.Type, member?: string,
 ): ReadonlySet<ts.SignatureDeclaration | ts.JSDocSignature> {
+  const { syntax } = input
   const { checker } = input
   const declarations = new Set<ts.SignatureDeclaration | ts.JSDocSignature>()
-  const types = branches(checker, type)
+  const types = branches(syntax, checker, type)
   const callables = new Set<ts.Type>()
   for (const part of types) {
     if (member === undefined) callables.add(part)
     else {
       const property = checker.getPropertyOfType(part, member)
-      if (property) for (const branch of branches(checker, checker.getTypeOfSymbol(property))) callables.add(branch)
+      if (property) for (const branch of branches(syntax, checker, checker.getTypeOfSymbol(property))) callables.add(branch)
     }
   }
   for (const callable of callables) for (const { declaration } of callable.getCallSignatures()) {

@@ -1,6 +1,5 @@
 /** Static member identity, distinct from the declaration that supplies a call signature. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import { receiverProperty, referencedFunctions, sourceCallee, type SourceAccess } from './access.ts'
 import type { SourceDeclarations } from './declarations.ts'
@@ -29,6 +28,7 @@ export class SourceMembers {
    * @returns reverse links between declaration ids, without compiler objects.
    */
   functionAliases(): ReadonlyMap<string, readonly string[]> {
+    const { syntax } = this.input
     const aliases = new Map<string, string[]>()
     for (const [node, item] of this.index.itemByNode) {
       if (!item?.callable || (!syntax.isShorthandPropertyAssignment(node) && !syntax.isPropertyAssignment(node))) continue
@@ -94,6 +94,7 @@ export class SourceMembers {
    * @returns the selected declaration ids, including owners of mapped properties.
    */
   surface(root: ts.Type, traversal: 'direct' | 'nested'): ReadonlySet<string> {
+    const { syntax } = this.input
     const targets = new Set<string>(), visited = new Set<ts.Type>(), active = new Set<string>()
     const visit = (type: ts.Type): void => {
       if (visited.has(type) || !(type.flags & (syntax.TypeFlags.Object | syntax.TypeFlags.Union | syntax.TypeFlags.Intersection))) return
@@ -121,6 +122,7 @@ export class SourceMembers {
     declaration: Signature | undefined
     binding: SourceCallBinding
   } {
+    const { syntax } = this.input
     const { checker } = this.input
     const { path, value } = sourceCallee(this.input, node.expression)
     const type = checker.getNonNullableType(checker.getTypeAtLocation(node.expression))
@@ -141,6 +143,7 @@ export class SourceMembers {
 
   /** Union parts retain source function identities, unlike synthesized signatures and callback type signatures. */
   private functions(type: ts.UnionType): SourceCallBinding | undefined {
+    const { syntax } = this.input
     return alternatives(type.types.flatMap((part) => {
       const symbol = part.getSymbol()
       const value = symbol && this.input.resolveSymbol(symbol).valueDeclaration
@@ -154,6 +157,7 @@ export class SourceMembers {
   }
 
   private bind(value: ts.Declaration | undefined, construct: boolean, access?: SourceAccess): SourceCallBinding | undefined {
+    const { syntax } = this.input
     if (!access) {
       if (!value || syntax.isParameter(value)) return
       const item = this.valueTarget(value, construct)
@@ -179,10 +183,12 @@ export class SourceMembers {
    * @returns the constructor declaration, or the class itself for an implicit constructor.
    */
   constructionTarget(owner: ts.ClassLikeDeclaration): SourceItem | undefined {
+    const { syntax } = this.input
     return this.index.ref(owner.members.find(syntax.isConstructorDeclaration) ?? owner)
   }
 
   private valueTarget(value: ts.Declaration, construct: boolean): SourceItem | undefined {
+    const { syntax } = this.input
     if (construct && syntax.isClassLike(value)) return this.constructionTarget(value)
     if (syntax.isFunctionExpression(value)) return this.index.signatureOwner(value)
     return this.index.ref(value)

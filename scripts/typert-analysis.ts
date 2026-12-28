@@ -5,7 +5,7 @@ import { API as RustAPI } from 'tsrs/sync'
 import { WorkspaceTypertGenerator } from '../packages/typert/generator/src/workspace.ts'
 import { typertContributors } from './typert-contributors.ts'
 import { WORKSPACE_TYPERT_FACES } from './typert-faces.ts'
-import { withHostCompiler } from '../packages/typert/generator/src/compiler/runtime.ts'
+import type { HostCompiler } from '../packages/typert/generator/src/compiler/runtime.ts'
 import { nativeProgram } from './typert-native-program.ts'
 
 export type TypertBackend = 'ts6' | 'ts6-stable' | 'tsgo' | 'tsrs'
@@ -29,16 +29,17 @@ export function typertBackend(value?: string): TypertBackend {
  * @returns compiler-independent model and validated artifacts before any disk writes
  */
 export function analyzeTypert(root: string, backend: TypertBackend, packages?: readonly string[]) {
-  const generator = new WorkspaceTypertGenerator(root, {
-    checkDiagnostics: false, rejectBuildOutputs: true, stableTypeOrdering: backend === 'ts6-stable',
-  })
   const selected = packages ?? [...typertContributors(root)].filter(([, owner]) => owner.publishes).map(([name]) => name)
-  if (backend === 'ts6' || backend === 'ts6-stable') return generator.generateWithModel(selected, WORKSPACE_TYPERT_FACES)
+  const generate = (nativeHost?: HostCompiler) => new WorkspaceTypertGenerator(root, {
+    ...(nativeHost && { nativeHost }),
+    checkDiagnostics: false, rejectBuildOutputs: true, stableTypeOrdering: backend === 'ts6-stable',
+  }).generateWithModel(selected, WORKSPACE_TYPERT_FACES)
+  if (backend === 'ts6' || backend === 'ts6-stable') return generate()
   // The two SDKs expose the same protocol but declare separate nominal classes.
   const engine = backend === 'tsgo' ? (createRequire(import.meta.url)('typescript7/sync') as typeof import('typescript7/sync')).API : RustAPI
   const api = new engine({ cwd: root }) as unknown as API
   try {
-    return withHostCompiler(nativeProgram(api), () => generator.generateWithModel(selected, WORKSPACE_TYPERT_FACES))
+    return generate(nativeProgram(api))
   } finally {
     api.close()
   }

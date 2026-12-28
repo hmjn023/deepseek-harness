@@ -1,6 +1,5 @@
 /** Member access on the borrowed checker, independent of the meaning of the receiver. */
 import type ts from 'typescript'
-import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 
 /** One source member access. An empty property set means the key or receiver type is open. */
@@ -11,7 +10,7 @@ export interface SourceAccess {
   readonly optional: boolean
 }
 
-function properties(checker: ts.TypeChecker, receiver: ts.Type, key: ts.Type): ts.Symbol[] {
+function properties(syntax: typeof ts, checker: ts.TypeChecker, receiver: ts.Type, key: ts.Type): ts.Symbol[] {
   const result: ts.Symbol[] = []
   for (const type of key.isUnion() ? key.types : [key]) {
     let property: ts.Symbol | undefined
@@ -41,50 +40,60 @@ export function receiverProperty(checker: ts.TypeChecker, receiver: ts.Type, pro
 
 /**
  * Identify fields, including constructor parameter properties but not ordinary parameters.
+ * @param syntax - Syntax operations of the compiler that owns these nodes.
  * @param node - the source declaration to classify.
  * @returns whether the declaration stores a class field.
  */
-export function fieldDeclaration(node: ts.Declaration): node is ts.PropertyDeclaration | ts.ParameterPropertyDeclaration {
+export function fieldDeclaration(
+  syntax: typeof ts,
+  node: ts.Declaration,
+): node is ts.PropertyDeclaration | ts.ParameterPropertyDeclaration {
   return syntax.isPropertyDeclaration(node) || syntax.isParameterPropertyDeclaration(node, node.parent)
 }
 
-function isConst(node: ts.VariableDeclaration): boolean {
+function isConst(syntax: typeof ts, node: ts.VariableDeclaration): boolean {
   return syntax.isVariableDeclarationList(node.parent) && (node.parent.flags & syntax.NodeFlags.Const) !== 0
 }
 
 /**
  * Recognize parentheses and type-only wrappers around a source expression.
+ * @param syntax - Syntax operations of the compiler that owns these nodes.
  * @param node - candidate wrapper around a value.
  * @returns whether this node can be traversed to or from its inner expression.
  */
-export function isValueWrapper(node: ts.Node): node is ts.Expression & { readonly expression: ts.Expression } {
+export function isValueWrapper(syntax: typeof ts, node: ts.Node): node is ts.Expression & { readonly expression: ts.Expression } {
   return syntax.isParenthesizedExpression(node) || syntax.isNonNullExpression(node) || syntax.isSatisfiesExpression(node)
     || syntax.isAsExpression(node) || syntax.isTypeAssertionExpression(node) || syntax.isExpressionWithTypeArguments(node)
 }
 
 /**
  * Strip parentheses and type-only wrappers from a callee or initializer.
+ * @param syntax - Syntax operations of the compiler that owns these nodes.
  * @param node - the written expression.
  * @returns the inner source expression, without following aliases or changing checker type queries.
  */
-export function sourceValue(node: ts.Expression): ts.Expression {
-  while (isValueWrapper(node)) node = node.expression
+export function sourceValue(syntax: typeof ts, node: ts.Expression): ts.Expression {
+  while (isValueWrapper(syntax, node)) node = node.expression
   return node
 }
 
 /**
  * Identify an inline function without following a reference to another declaration.
+ * @param syntax - Syntax operations of the compiler that owns these nodes.
  * @param initializer - the written initializer, if present.
  * @returns the function owned by the declaration, including through type-only wrappers.
  */
-export function sourceFunction(initializer: ts.Expression | undefined): ts.ArrowFunction | ts.FunctionExpression | undefined {
+export function sourceFunction(
+  syntax: typeof ts,
+  initializer: ts.Expression | undefined,
+): ts.ArrowFunction | ts.FunctionExpression | undefined {
   if (!initializer) return
-  const value = sourceValue(initializer)
+  const value = sourceValue(syntax, initializer)
   if (syntax.isArrowFunction(value) || syntax.isFunctionExpression(value)) return value
 }
 
 /** Collect the written object binding path from leaf to root. */
-function bindingPath(checker: ts.TypeChecker, binding: ts.BindingElement): {
+function bindingPath(syntax: typeof ts, checker: ts.TypeChecker, binding: ts.BindingElement): {
   steps: SourceAccess[]
   initializer: ts.Expression | undefined
 } | undefined {
@@ -95,7 +104,7 @@ function bindingPath(checker: ts.TypeChecker, binding: ts.BindingElement): {
     const receiver = checker.getNonNullableType(checker.getTypeAtLocation(owner.parent))
     const name = owner.propertyName ?? owner.name
     let members: ts.Symbol[]
-    if (syntax.isComputedPropertyName(name)) members = properties(checker, receiver, checker.getTypeAtLocation(name.expression))
+    if (syntax.isComputedPropertyName(name)) members = properties(syntax, checker, receiver, checker.getTypeAtLocation(name.expression))
     else {
       if (!syntax.isIdentifier(name) && !syntax.isStringLiteralLike(name) && !syntax.isNumericLiteral(name)) return
       const property = checker.getPropertyOfType(receiver, name.text)
@@ -105,7 +114,9 @@ function bindingPath(checker: ts.TypeChecker, binding: ts.BindingElement): {
     owner = owner.parent.parent
   }
   if (syntax.isParameter(owner)) return { steps, initializer: undefined }
-  if (syntax.isVariableDeclaration(owner) && isConst(owner)) return { steps, initializer: owner.type ? undefined : owner.initializer }
+  if (syntax.isVariableDeclaration(owner) && isConst(syntax, owner)) {
+    return { steps, initializer: owner.type ? undefined : owner.initializer }
+  }
 }
 
 /**
@@ -118,12 +129,13 @@ export function sourceCallee(input: SourceFactsInput, expression: ts.Expression)
   path: readonly SourceAccess[]
   value: ts.Declaration | undefined
 } {
+  const { syntax } = input
   const { checker } = input
   const path: SourceAccess[] = []
   const aliases = new Set<ts.Node>()
   let node = expression
   while (true) {
-    node = sourceValue(node)
+    node = sourceValue(syntax, node)
     if (syntax.isPropertyAccessExpression(node) || syntax.isElementAccessExpression(node)) {
       let members: ts.Symbol[]
       if (syntax.isPropertyAccessExpression(node)) {
@@ -131,7 +143,7 @@ export function sourceCallee(input: SourceFactsInput, expression: ts.Expression)
         members = property ? [property] : []
       } else {
         const receiver = checker.getNonNullableType(checker.getTypeAtLocation(node.expression))
-        members = properties(checker, receiver, checker.getTypeAtLocation(node.argumentExpression))
+        members = properties(syntax, checker, receiver, checker.getTypeAtLocation(node.argumentExpression))
       }
       path.push({ receiver: node.expression, properties: members, optional: node.questionDotToken !== undefined })
       node = node.expression
@@ -143,7 +155,7 @@ export function sourceCallee(input: SourceFactsInput, expression: ts.Expression)
       if (aliases.has(variable)) return { path: [], value: undefined }
       aliases.add(variable)
       if (syntax.isBindingElement(variable)) {
-        const binding = bindingPath(checker, variable)
+        const binding = bindingPath(syntax, checker, variable)
         if (!binding) break
         path.push(...binding.steps)
         if (!binding.initializer) break
@@ -151,8 +163,8 @@ export function sourceCallee(input: SourceFactsInput, expression: ts.Expression)
         continue
       }
       // A typed alias can identify the function value, but a retyped receiver may expose different members.
-      if (!syntax.isVariableDeclaration(variable) || !isConst(variable) || !variable.initializer || (path.length && variable.type)
-        || sourceFunction(variable.initializer)) {
+      if (!syntax.isVariableDeclaration(variable) || !isConst(syntax, variable) || !variable.initializer || (path.length && variable.type)
+        || sourceFunction(syntax, variable.initializer)) {
         return { path: path.reverse(), value: variable }
       }
       node = variable.initializer
@@ -171,6 +183,7 @@ export function sourceCallee(input: SourceFactsInput, expression: ts.Expression)
 export function referencedFunctions(
   input: SourceFactsInput, property: ts.PropertyAssignment | ts.ShorthandPropertyAssignment,
 ): readonly ts.Declaration[] {
+  const { syntax } = input
   const { checker } = input
   const seen = new Set<ts.Declaration>()
   const resolve = (declaration: ts.Declaration): readonly ts.Declaration[] => {
@@ -186,13 +199,13 @@ export function referencedFunctions(
     }
     if (syntax.isArrowFunction(declaration) || syntax.isFunctionExpression(declaration)) {
       let parent = declaration.parent
-      while (isValueWrapper(parent)) parent = parent.parent
+      while (isValueWrapper(syntax, parent)) parent = parent.parent
       if (syntax.isVariableDeclaration(parent) || syntax.isPropertyAssignment(parent) || syntax.isPropertyDeclaration(parent)
-        || (syntax.isParameter(parent) && fieldDeclaration(parent))) return [parent]
+        || (syntax.isParameter(parent) && fieldDeclaration(syntax, parent))) return [parent]
       return []
     }
-    if (syntax.isVariableDeclaration(declaration) || syntax.isPropertyAssignment(declaration) || fieldDeclaration(declaration)) {
-      if (sourceFunction(declaration.initializer)) return [declaration]
+    if (syntax.isVariableDeclaration(declaration) || syntax.isPropertyAssignment(declaration) || fieldDeclaration(syntax, declaration)) {
+      if (sourceFunction(syntax, declaration.initializer)) return [declaration]
       return declaration.initializer ? references(declaration.initializer) : []
     }
     if (syntax.isShorthandPropertyAssignment(declaration)) return references(declaration.name)

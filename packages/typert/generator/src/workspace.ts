@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TypertAnalysisError, WorkspaceAnalyzer, WorkspaceCaches } from './compiler/analyzer.ts'
+import type { HostCompiler } from './compiler/runtime.ts'
 import type { DiscoveredTypertPackage } from './compiler/analyzer.ts'
 import type { SourceProjection, SourceSnapshot } from './source/analysis.ts'
 import type { SourceItem } from './source/model.ts'
@@ -121,6 +122,8 @@ export interface WorkspaceEmitResult extends ModelEmitResult {
 
 /** Behavior switches for one {@link WorkspaceTypertGenerator}. */
 export interface WorkspaceTypertGeneratorOptions {
+  /** Borrowed compiler, valid for the lifetime of this generator. */
+  readonly nativeHost?: HostCompiler
   /**
    * Check syntax and types before extraction (default true). Model extraction checks each package project;
    * source analysis checks the selected files in each face with its current virtual declarations.
@@ -141,7 +144,7 @@ export interface WorkspaceTypertGeneratorOptions {
 /** Discover, analyze, and emit package reflection from independent faces. */
 export class WorkspaceTypertGenerator {
   /** Parsed-config and program-host state shared by every analyzer this generator creates. */
-  private readonly caches = new WorkspaceCaches()
+  private readonly caches: WorkspaceCaches
 
   /**
    * Bind generation to one workspace root.
@@ -151,7 +154,9 @@ export class WorkspaceTypertGenerator {
   constructor(
     private readonly root: string,
     private readonly options: WorkspaceTypertGeneratorOptions = {},
-  ) {}
+  ) {
+    this.caches = new WorkspaceCaches(options.nativeHost)
+  }
 
   /**
    * Find public package faces that contribute Cordis services/events or
