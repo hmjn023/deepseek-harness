@@ -116,7 +116,7 @@ This skill identifies the following and stops. Tell the requester and name the m
 
 ## Pull-request statement
 
-Every pull-request description carries a **Public-facing impact** statement in Changes, as [dsh-pr-description](../dsh-pr-description/SKILL.md) requires. Summarize material changes to user data handling, documented behavior, product commitments, and third-party references. Write `**Public-facing impact:** None.` when there are none.
+Every pull-request description carries a **利用者への影響** statement in **変更内容**, as [dsh-pr-description](../dsh-pr-description/SKILL.md) requires. Summarize material changes to user data handling, documented behavior, product commitments, and third-party references. Write `**利用者への影響** なし` when there are none.
 
 A change is material when it alters how user data is handled; adds or alters a statement that makes a substantive claim or implies a status, relationship, or assurance; or adds or alters a third-party list, recommendation, or block. Include anything else the two questions found. Rewording that leaves the meaning unchanged is not material.
 

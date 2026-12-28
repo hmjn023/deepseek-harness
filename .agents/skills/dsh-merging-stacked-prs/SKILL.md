@@ -9,6 +9,8 @@ Land dependent PRs through GitHub's native stack object and `gh stack merge`. Do
 
 ## Require native stack support
 
+Set `GH_REPO=hmjn023/deepseek-harness` for the commands below. Verify that the stack and all push destinations belong to the fork before publishing or merging.
+
 Run `gh stack --version` before changing GitHub state. Hard-stop if the official extension or server-side stack feature is unavailable; do not fall back to manually merging and retargeting PRs one at a time. GitHub stacks require every head branch to live in the same repository, so hard-stop on a cross-fork chain.
 
 Use a clean dedicated worktree. Fetch current PR metadata and exact head OIDs rather than trusting branch names or an earlier report:
@@ -20,7 +22,7 @@ gh pr view <pr> --json number,author,baseRefName,baseRefOid,headRefName,headRefO
 Query `PullRequest.stack` and `stackEntry.position` for at least one PR in each apparent chain; this official GitHub object, not base-branch inference alone, is the stack-membership authority. Paginate `entries` when `size` exceeds the returned page:
 
 ```sh
-gh api graphql -F owner=<owner> -F name=<repo> -F number=<pr> -f query='
+gh api graphql -F owner=hmjn023 -F name=deepseek-harness -F number=<pr> -f query='
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {

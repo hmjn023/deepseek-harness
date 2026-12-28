@@ -566,10 +566,10 @@ test('an Operator line on an ordinary PR leaves the author and reviewer roles un
 
 test('only the plain header after leading template comments declares the Operator', async () => {
   const template = readFileSync(new URL('../pull_request_template.md', import.meta.url), 'utf8')
-  const body = template.replace('## Motivation', '<!--\nTemplate instructions\n-->\nOperator: @turtle1999\n\n## Motivation')
+  const body = template.replace('## 背景', '<!--\nTemplate instructions\n-->\nOperator: @turtle1999\n\n## 背景')
   for (const example of ['```md\nOperator: @other\n```', '~~~\nOperator: @other\n~~~',
     '<!--\nOperator: @other\n-->', '<details>\nOperator: @other\n</details>']) {
-    const event = operatorEvent({ body: body.replace('## Motivation', example) })
+    const event = operatorEvent({ body: body.replace('## 背景', example) })
     const pull = await resolveApprovalPull(event, operatorApi(event, {}))
     assert.equal(pull.author, 'Turtle1999')
     assert.deepEqual(pull.authors, new Set(['turtle2099', 'turtle1999']))
