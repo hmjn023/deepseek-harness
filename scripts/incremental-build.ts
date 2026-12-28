@@ -3,7 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { isModuleDeclaration } from 'tsrs/ast'
+import {
+  isComputedPropertyName, isExpressionWithTypeArguments, isImportTypeNode, isModuleDeclaration,
+  isTypeQueryNode, isTypeReferenceNode, type Node,
+} from 'tsrs/ast'
 import type { API } from 'tsrs/sync'
 import { buildImpacts } from './build-impact.ts'
 import type { Gate } from './run-gates.ts'
@@ -18,7 +21,8 @@ type Selection = Record<'host-typert' | 'host-bundle' | 'client-bundle', string[
 interface Inputs {
   shared: string
   sources: Record<string, string>
-  ambient: Record<string, string>
+  ambient: Record<string, { hash: string; references: boolean }>
+  signatures: Record<string, string>
   shell: string
 }
 
@@ -27,6 +31,11 @@ function digest(value: string | Buffer): string {
 }
 
 type Session = ReturnType<typeof planningSession>
+
+function referencesPayload(node: Node): boolean {
+  return isTypeReferenceNode(node) || isTypeQueryNode(node) || isExpressionWithTypeArguments(node)
+    || isComputedPropertyName(node) || isImportTypeNode(node) || !!node.forEachChild(referencesPayload)
+}
 
 function inputs(
   root: string,
@@ -42,7 +51,22 @@ function inputs(
     Object.entries(process.env).filter(([key]) => key.startsWith('TSDOWN_')).sort(),
   ]))
   const sources: Record<string, string> = {}
-  const ambient: Record<string, string> = {}
+  const ambient: Inputs['ambient'] = {}
+  const signatures: Inputs['signatures'] = {}
+  const pending: { file: string; source: string }[] = []
+  // Hash isolated declarations once per source revision. Inference that requires
+  // a checker produces diagnostics and must invalidate on any source edit.
+  function flush() {
+    if (!pending.length) return
+    const api = session.compiler
+    const results = api.batch(...pending.map(({ file, source }) =>
+      api.transpileDeclaration.gen(source, { fileName: file, reportDiagnostics: true })))
+    for (const [i, { file }] of pending.entries()) {
+      const result = results[i]
+      if (result && !result.diagnostics?.length) signatures[file] = digest(result.outputText)
+    }
+    pending.length = 0
+  }
   // Include untracked source edits. Build products and package manager trees are ignored by Git.
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
     cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
@@ -54,25 +78,37 @@ function inputs(
     const data = readFileSync(path)
     const hash = digest(data)
     if (!/^(?:apps\/[^/]+|packages\/[^/]+\/[^/]+|vendor\/(?:im\/)?[^/]+)\/src\//.test(file)
-      || file.startsWith('packages/typert/generator/') || file.endsWith('.d.ts')) {
+      || file.startsWith('packages/typert/generator/') || /\.d\.[cm]?ts$/.test(file)) {
       shared.update(JSON.stringify([file, hash]))
       continue
     }
     // The first edit in a clean checkout changes the public badge wherever this define is read.
     sources[file] = data.includes('DSH_CLIENT_GIT_DIRTY') ? digest(hash + String(dirty)) : hash
+    if (!/\.[cm]?tsx?$/.test(file)) continue
+    const unchanged = previous?.sources?.[file] === sources[file]
+    const signature = unchanged ? previous?.signatures?.[file] : undefined
+    signatures[file] = signature ?? ''
+    if (signature === undefined) {
+      pending.push({ file, source: data.toString() })
+      if (pending.length === 64) flush()
+    }
     // Ambient contributions cross the workspace dependency graph. Include their text
     // in the shared key so ordinary implementation changes can still be local.
-    if (/\.[cm]?tsx?$/.test(file) && data.includes('declare')) {
-      const cached = previous?.sources?.[file] === sources[file] ? previous.ambient?.[file] : undefined
-      if (cached !== undefined) ambient[file] = cached
+    if (data.includes('declare')) {
+      const cached = unchanged ? previous?.ambient?.[file] : undefined
+      if (cached && typeof cached === 'object') ambient[file] = cached
       else {
         using lease = session.compiler.createSourceFile(path, data.toString())
-        const declarations = lease.sourceFile.statements.filter(isModuleDeclaration).map(node => node.getText())
-        ambient[file] = declarations.length ? digest(JSON.stringify(declarations)) : ''
+        const declarations = lease.sourceFile.statements.filter(isModuleDeclaration)
+        ambient[file] = {
+          hash: declarations.length ? digest(JSON.stringify(declarations.map(node => node.getText()))) : '',
+          references: declarations.some(referencesPayload),
+        }
       }
-      if (ambient[file]) shared.update(JSON.stringify([file, ambient[file]]))
+      if (ambient[file]?.hash) shared.update(JSON.stringify([file, ambient[file]]))
     }
   }
+  flush()
   // Vite reads ignored dotenv files and public environment variables outside Git.
   const shell = createHash('sha256').update(JSON.stringify([dirty, Object.entries(process.env)
     .filter(([key]) => key.startsWith('VITE_')).sort()]))
@@ -82,7 +118,7 @@ function inputs(
       if (existsSync(path)) shell.update(JSON.stringify([dir, name, digest(readFileSync(path))]))
     }
   }
-  return { shared: shared.digest('hex'), sources, ambient, shell: shell.digest('hex') }
+  return { shared: shared.digest('hex'), sources, ambient, signatures, shell: shell.digest('hex') }
 }
 
 function outputs(root: string): string {
@@ -140,6 +176,15 @@ async function select(root: string, previous: Inputs, next: Inputs, session: Ses
   }
   const { host, client } = buildImpacts(root, session.compiler)
   const hostChanges = hostSources(root, changed, session.compiler)
+  // A merged map's readers need not import the package contributing a field.
+  // Follow ordinary dependencies up to any contributing package, then rebuild
+  // all readers and their bundles if the payload could have changed.
+  const definitions = hostChanges.filter(file => !next.signatures[file] || previous.signatures[file] !== next.signatures[file])
+  if (definitions.length) {
+    const owners = new Set(host.dependents(definitions))
+    if (Object.entries(next.ambient).some(([file, item]) =>
+      item.references && owners.has(file.slice(0, file.indexOf('/src/'))))) return
+  }
   const affected = new Set(host.dependents(hostChanges))
   const names = [...typertContributors(root)]
     .filter(([, owner]) => affected.has(relative(root, owner.dir).replaceAll('\\', '/')))
@@ -200,9 +245,11 @@ export async function incrementalBuild(
   let selection: Selection | undefined
   try {
     using session = planningSession(root, api)
-    const prior = existsSync(path)
+    const checkpoint = existsSync(path)
       ? JSON.parse(readFileSync(path, 'utf8')) as { inputs: Inputs; outputs: string; web?: string }
       : undefined
+    // Older checkpoints cached only declaration text and cannot prove payload stability.
+    const prior = checkpoint?.inputs.signatures ? checkpoint : undefined
     before = inputs(root, compiler, environment, session, prior?.inputs)
     if (prior && prior.inputs.shared === before.shared && prior.outputs === outputs(root)) {
       selection = await select(root, prior.inputs, before, session, prior.web)

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { API } from 'tsrs/sync'
@@ -98,6 +98,57 @@ it('narrows ordinary edits beside an ambient module and invalidates on a declara
   expect(local.selection?.['host-typert']).toEqual(['widget'])
   local.record()
   write(host, declaration.replace('string', 'number') + '\nexport const count = 2')
+  expect((await start()).selection).toBeUndefined()
+})
+
+it('regenerates unrelated projection readers when a local or imported augmentation payload changes', async () => {
+  const { start, write } = fixture()
+  const goal = 'packages/goal/goal'
+  const payload = 'packages/goal/payload'
+  const controller = 'packages/session/session-controller'
+  write(controller + '/package.json', '{"name":"controller","exports":{"./typert":"./lib/typert.host.js"}}')
+  write(goal + '/package.json', '{"name":"goal","dependencies":{"payload":"*"}}')
+  write(payload + '/package.json', '{"name":"payload"}')
+  write(payload + '/src/index.ts', 'export interface GoalSnapshot { title: string }')
+  const source = `import type { GoalSnapshot } from 'payload'
+export interface GoalProjection { goal: GoalSnapshot }
+declare module "shared" { interface SessionProjectionMap { goal: GoalProjection | null } }`
+  write(goal + '/src/types.ts', source)
+  write(goal + '/src/service.ts', 'export function count(): number { return 1 }')
+  ;(await start()).record()
+  write(host, 'export const changed = true')
+  const unrelated = await start()
+  expect(unrelated.selection?.['host-typert']).toEqual(['widget'])
+  unrelated.record()
+  write(goal + '/src/service.ts', 'export function count(): number { return 2 }')
+  const implementation = await start()
+  expect(implementation.selection?.['host-bundle']).toEqual([goal])
+  implementation.record()
+  write(goal + '/src/types.ts', source.replace('goal: GoalSnapshot', 'goal: GoalSnapshot; extra?: string'))
+  const local = await start()
+  expect(local.selection).toBeUndefined()
+  local.record()
+  write(payload + '/src/index.ts', 'export interface GoalSnapshot { title: string; value?: number }')
+  expect((await start()).selection).toBeUndefined()
+})
+
+it('discards text-only augmentation checkpoints before caching a new baseline', async () => {
+  const { start, write, root } = fixture()
+  const source = 'export interface Payload { key: string }\ndeclare module "shared" { interface Extension { value: Payload } }'
+  write(host, source)
+  ;(await start()).record()
+  const path = '.dsh-build/incremental.json'
+  const old = JSON.parse(readFileSync(join(root, path), 'utf8'))
+  delete old.inputs.signatures
+  old.inputs.ambient[host] = old.inputs.ambient[host].hash
+  write(path, JSON.stringify(old))
+  const migrated = await start()
+  expect(migrated.selection).toBeUndefined()
+  migrated.record()
+  const unchanged = await start()
+  expect(unchanged.selection?.['host-typert']).toEqual([])
+  unchanged.record()
+  write(host, source.replace('key: string', 'key: number'))
   expect((await start()).selection).toBeUndefined()
 })
 
