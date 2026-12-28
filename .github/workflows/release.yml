@@ -2,13 +2,20 @@
 # entries, all on one version. The vendored framework and the native packages are
 # separate sequences with their own workflows and version lines.
 #
-# Pack and dependency-layout verification run without credentials on every pull
-# request and master push. Publication is a manual workflow_dispatch of
+# Pack and dependency-layout verification run without credentials on packaging changes
+# and master pushes. Publication is a manual workflow_dispatch of
 # release-publish.yml from a dsh-v* tag.
 name: Release (dsh)
 
 on:
   pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'scripts/*release*'
+      - 'scripts/*pack*'
   push:
     branches: [master]
   workflow_dispatch:
@@ -113,6 +120,7 @@ jobs:
             && github.event.pull_request.user.login != 'dependabot[bot]'))
         && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
         || github.event_name == 'pull_request' && 'ubuntu-24.04'
+        || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
         || 'dsh-ubuntu-24-04-8core' }}
     steps:
       # Complete history: the release scripts read tags.

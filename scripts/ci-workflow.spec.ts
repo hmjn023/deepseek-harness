@@ -1180,10 +1180,13 @@ describe('CI workflow', () => {
         })
       }
       const child = loadWorkflow('.github/workflows/' + file)
-      if (file === 'ci-python.yml') {
-        expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'workflow_call'])
+      if (file === 'ci.yml') {
+        expect(child.on).toEqual({ workflow_call: null })
       } else {
-        expect(child.on).toEqual({ pull_request: null, workflow_call: null })
+        expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'workflow_call'])
+        const scope = workflowEvent(child, 'pull_request')
+        expect(scope.paths).toContain('.github/workflows/' + file)
+        expect(scope.paths).toContain(file === 'ci-python.yml' ? 'python/**' : 'native/**')
       }
       expect(child.permissions).toEqual({ contents: 'read' })
       expect(child.env).toEqual(linux.env)
@@ -1217,10 +1220,10 @@ describe('CI workflow', () => {
     }
   })
 
-  it('runs full standby inventories only on the twice-daily schedule without joining the push concurrency group', () => {
+  it('runs full standby inventories only on manual dispatch without joining the push concurrency group', () => {
     const standby = loadWorkflow('.github/workflows/ci-standby.yml')
     expect(standby.on).toEqual({
-      schedule: [{ cron: '0 7,19 * * *' }],
+      workflow_dispatch: null,
     })
     expect(standby.permissions).toEqual({ contents: 'read' })
     expect(standby.concurrency).toEqual({ group: 'ci-standby-${{ github.ref }}', 'cancel-in-progress': false })
@@ -2028,7 +2031,7 @@ describe('Weighted approval workflow', () => {
       DSH_APPROVAL_APP_PRIVATE_KEY: '${{ secrets.DSH_APPROVAL_APP_PRIVATE_KEY }}',
     })
     expect(recordJob).toMatchObject({
-      if: "github.event.pull_request.state == 'open'",
+      if: "github.repository == 'deepseek-harness/deepseek-harness' && github.event.pull_request.state == 'open'",
       name: 'record weighted approval review event',
       'runs-on': 'ubuntu-latest',
       'timeout-minutes': 2,

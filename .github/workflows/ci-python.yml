@@ -8,6 +8,15 @@ name: CI Python
 # checks passed". CI master calls the same workflow on master pushes.
 on:
   pull_request:
+    paths:
+      - '.github/workflows/ci-python.yml'
+      - '.github/workflows/build-exe-for-python-sdk.yml'
+      - 'python/**'
+      - '**/*.py'
+      - 'packages/sdk/**'
+      - 'apps/cli/**'
+      - 'scripts/*python*'
+      - '**/uv.lock'
   workflow_call:
     secrets:
       DEEPSEEK_API_KEY_EXTERNAL:

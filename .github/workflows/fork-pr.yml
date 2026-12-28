@@ -1,0 +1,97 @@
+name: Fork PR
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  DSH_TELEMETRY_DISABLED: '1'
+  DSH_SNAPSHOT: replay
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
+
+jobs:
+  plan:
+    if: github.repository == 'hmjn023/deepseek-harness'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      lanes: ${{ steps.select.outputs.lanes }}
+    steps:
+      # The default PR checkout is the proposed merge. Its first parent is the event's base.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Select affected files
+        id: select
+        run: |
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          pnpm --silent run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --list > "$RUNNER_TEMP/plan.json"
+          node verification/fork-ci.mjs "$RUNNER_TEMP/plan.json"
+      - name: Check verification tooling
+        if: steps.select.outputs.self == 'true'
+        run: pnpm run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --lane self
+      - uses: actions/upload-artifact@v7.0.1
+        if: always() && !cancelled()
+        with:
+          name: affected-test-plan
+          path: ${{ runner.temp }}/plan.json
+          retention-days: 7
+          if-no-files-found: error
+
+  affected:
+    needs: plan
+    if: needs.plan.outputs.lanes != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.plan.outputs.lanes) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
+      DSH_GATE_CONCURRENCY: '2'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare the hosted runner sandbox
+        run: bash scripts/prepare-ci-bubblewrap.sh
+      - name: Install browsers
+        if: matrix.lane == 'web'
+        run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium webkit
+      - name: Run affected tests
+        env:
+          LANE: ${{ matrix.lane }}
+        run: pnpm run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --lane "$LANE" --workers 2
+      - name: Check aggregate types against the built workspace
+        if: "!cancelled() && matrix.lane == 'web'"
+        run: pnpm run build:check
+      - uses: actions/upload-artifact@v7.0.1
+        if: always() && !cancelled()
+        with:
+          name: affected-${{ matrix.lane }}
+          path: .mutator/verification/diff/run-*/summary.json
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
