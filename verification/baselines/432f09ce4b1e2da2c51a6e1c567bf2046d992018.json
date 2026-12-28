@@ -1,0 +1,767 @@
+{
+  "schema": 1,
+  "tree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+  "environment": {
+    "node": "24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "vitest": "4.1.11",
+    "ci": true,
+    "snapshot": "replay",
+    "browser": "System Chromium 156, WebKit unavailable"
+  },
+  "source": {
+    "repository": "hmjn023/deepseek-harness",
+    "ref": "master",
+    "comparison": "https://github.com/hmjn023/deepseek-harness/pull/1",
+    "method": "Initial Vitest totals include skips and Web slices. Failure names are from the latest completed run of each file, including targeted retries. Web totals include 12 serial cases. Suite failures are separate.",
+    "limits": "Local build, sandbox restrictions and npm timeouts. Some retries used a single worker, adjusted test timeouts or a different temporary directory. Failure names alone do not establish the cause."
+  },
+  "lanes": {
+    "unit": {
+      "total": 74158,
+      "initialFailed": 283,
+      "skipped": 258,
+      "failures": [
+        {
+          "file": "packages/api/workspace-files/tests/search-rg.spec.ts",
+          "name": "ripgrep-backed workspace discovery > keeps git ignore repository detection and does not interpret core.ignorecase"
+        },
+        {
+          "file": "packages/computer-use/cua/tests/run-code-composition.spec.ts",
+          "name": "warns the first model request after a sandbox change clears a standalone CUA environment"
+        },
+        {
+          "file": "packages/experimental/client-ui-forge/tests/local-write.host.spec.ts",
+          "name": "localWrite beside the platform sandbox > stages for a read-only Session, whose own commands the sandbox keeps from the index"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "cancels active execution after a synchronous policy change"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "keeps directory grants until the retained process is released"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "retained scoped REPL > clears a registered live REPL through the file-policy setter before starting under the new mode"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "retained scoped REPL > keeps a one-shot wider policy separate from standing variables and subsequent writes"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "retained scoped REPL > preserves the current execution context for bindings in a reused REPL"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "retained scoped REPL > refuses reuse under another Session until the owner has been released"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "retained scoped REPL > retains variables under read-only confinement and denies writes across calls"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "retained scoped REPL > retains workspace write access while refusing a sibling path"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "retires the retained worker and starts a fresh environment when mode or workspace root changes"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "uses current grants for the first process after a syntax error and grant 'add'"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-sandbox.spec.ts",
+          "name": "uses current grants for the first process after a syntax error and grant 'remove'"
+        }
+      ],
+      "suiteFailures": []
+    },
+    "expected": {
+      "total": 179,
+      "initialFailed": 13,
+      "skipped": 0,
+      "failures": [
+        {
+          "file": "apps/cli/tests/profiles/headless/tests/headless.expected.e2e.ts",
+          "name": "headless stream-json snapshots > projects the same run as JSON events under a generated session identity"
+        },
+        {
+          "file": "apps/cli/tests/profiles/headless/tests/headless.expected.e2e.ts",
+          "name": "headless stream-json snapshots > resumes one persisted Session across two real --session-id wakes"
+        }
+      ],
+      "suiteFailures": []
+    },
+    "snapshot": {
+      "total": 310,
+      "initialFailed": 18,
+      "skipped": 3,
+      "failures": [
+        {
+          "file": "snapshots/sdk/sdk.snapshot.ts",
+          "name": "TypeScript SDK snapshots over the jsonrpc runtime > replays background-wait-steer through dsh --profile sdk"
+        },
+        {
+          "file": "snapshots/sdk/sdk.snapshot.ts",
+          "name": "TypeScript SDK snapshots over the jsonrpc runtime > replays bash-tool through dsh --profile sdk"
+        },
+        {
+          "file": "snapshots/sdk/sdk.snapshot.ts",
+          "name": "TypeScript SDK snapshots over the jsonrpc runtime > replays preset-session-resume through dsh --profile sdk-preset"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays host-named-context through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-node-read-only-scoped through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-node-workspace-scoped through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-persistent-scoped through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-policy-change through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-reset through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-scoped-repl through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-timeout through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-timeout-fallback through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-workspace-context-scoped through dsh --profile headless"
+        },
+        {
+          "file": "snapshots/session/headless.snapshot.ts",
+          "name": "headless recorded-session snapshots > replays ptc-worktree through dsh --profile headless"
+        }
+      ],
+      "suiteFailures": []
+    },
+    "e2e": {
+      "total": 581,
+      "initialFailed": 15,
+      "skipped": 266,
+      "failures": [
+        {
+          "file": "apps/cli/tests/profiles/headless/tests/keyless-smoke.e2e.ts",
+          "name": "headless-agent keyless smoke > boots the real Loader tree, runs the production shell tool, and persists the turn"
+        },
+        {
+          "file": "apps/cli/tests/profiles/official-installer-packed.e2e.ts",
+          "name": "installs the exported registry's local closure and switches Official bundles through the generic manager"
+        },
+        {
+          "file": "apps/cli/tests/profiles/webhook-packed.e2e.ts",
+          "name": "loads the packed GitHub example with its explicitly installed runtime peer"
+        },
+        {
+          "file": "apps/cli/tests/web-agent-presets.e2e.ts",
+          "name": "the shipped Web composition > composes the full agent from `standard`"
+        },
+        {
+          "file": "apps/cli/tests/web-agent-presets.e2e.ts",
+          "name": "the shipped Web composition > merges the global skill layer into a preset agent's catalog, keeping local discovery preset-side"
+        },
+        {
+          "file": "packages/computer-use/cua-macos/tests/persistent-bridge.built.e2e.ts",
+          "name": "imports the installation-owned bridge outside the repository and retains objects with current bindings"
+        },
+        {
+          "file": "packages/experimental/exec-host-policy/tests/headless-styles.e2e.ts",
+          "name": "programs of a PTC root through the headless profile > 'runs a program of a Session that may …'"
+        },
+        {
+          "file": "packages/experimental/exec-host-policy/tests/headless-styles.e2e.ts",
+          "name": "programs of a PTC root through the headless profile > 'runs a program on this machine whose …'"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/built-lib.e2e.ts",
+          "name": "built lib real load path (plain node) > runs TypeScript and bindings through published exports"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-built.e2e.ts",
+          "name": "persistent PTC published exports > redeclares names through published exports with scoped-repl syntax while earlier closures keep their values"
+        },
+        {
+          "file": "packages/ptc-runtime/ptc-runtime-node/tests/persistent-built.e2e.ts",
+          "name": "persistent PTC published exports > retains variables through published runtime exports with scoped-repl syntax"
+        },
+        {
+          "file": "packages/session/session-persistence-sqlite/tests/event-rows.e2e.ts",
+          "name": "SQLite persistence through the production headless profile > stores a tool-calling turn as event rows that SQL can query by Session"
+        }
+      ],
+      "suiteFailures": []
+    },
+    "web": {
+      "total": 1554,
+      "initialFailed": 123,
+      "skipped": 38,
+      "failures": [
+        {
+          "file": "apps/web/tests/agent-preset-selection.e2e.ts",
+          "name": "web e2e: agent-preset selection > re-reads the slash catalog through the composition the switch installed"
+        },
+        {
+          "file": "apps/web/tests/anchored-panels.e2e.ts",
+          "name": "keeps composer panels on a sticky trigger while the transcript grows ('WebKit')"
+        },
+        {
+          "file": "apps/web/tests/anchored-panels.e2e.ts",
+          "name": "retains horizontal anchors when tall panels exhaust both sides ('WebKit')"
+        },
+        {
+          "file": "apps/web/tests/approval-composer.e2e.ts",
+          "name": "web e2e: approval takeover through button > caps the long command, answers through the panel, and runs the escalated command"
+        },
+        {
+          "file": "apps/web/tests/approval-composer.e2e.ts",
+          "name": "web e2e: approval takeover through keyboard > caps the long command, answers through the panel, and runs the escalated command"
+        },
+        {
+          "file": "apps/web/tests/background-job-list.e2e.ts",
+          "name": "web e2e: background job list > holds back rows past five active items once total activities exceed 10 and keeps the choice while hidden"
+        },
+        {
+          "file": "apps/web/tests/background-job-list.e2e.ts",
+          "name": "web e2e: background job list > marks a job that finished with a nonzero exit code as failed and reports the exit code in its hover card"
+        },
+        {
+          "file": "apps/web/tests/background-job-list.e2e.ts",
+          "name": "web e2e: background job list > opens the section over the conversation beside the expanded right sidebar and closes it with Escape"
+        },
+        {
+          "file": "apps/web/tests/background-job-list.e2e.ts",
+          "name": "web e2e: background job list > shows a running background job in the Session panel without a refresh, then kills it from the two-press stop control"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > fills empty alignment rows across a mixed comparison’s scrollable columns"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > keeps edge gestures inside either diff column and accepts reverse scrolling"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > keeps the file menu aligned while dragging the floating review"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > preserves filename endings when the review narrows and updates the fade after resizing or selecting another file"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > previews a single column with a scrollable path and no file notes or hunk headers"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > records the edited, created, and shell-appended files with their line counts"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > replays the workspace and the Chinese conversation"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files > reviews a shell-appended file from the snapshots and an ignored file from its captured copies in one tab"
+        },
+        {
+          "file": "apps/web/tests/chat-continuous-conversation.e2e.ts",
+          "name": "web e2e: continuous conversation grown through the composer > keeps twelve generated turns and tool rows bound to one live session"
+        },
+        {
+          "file": "apps/web/tests/chat-scroll-contract.e2e.ts",
+          "name": "web e2e: long Chat scroll contract > virtualizes the outline rail and jumps to an unloaded turn"
+        },
+        {
+          "file": "apps/web/tests/clock.e2e.ts",
+          "name": "advances pinned dates and native timers across navigation with a pinned Host clock"
+        },
+        {
+          "file": "apps/web/tests/composer-focus.e2e.ts",
+          "name": "keeps mobile submission keyboard navigation in the composer while retaining desktop focus"
+        },
+        {
+          "file": "apps/web/tests/context-meter.e2e.ts",
+          "name": "web e2e: context details placement ('WebKit') > keeps details visible while resizing the window (Chat statistics: false)"
+        },
+        {
+          "file": "apps/web/tests/context-meter.e2e.ts",
+          "name": "web e2e: context details placement ('WebKit') > keeps details visible while resizing the window (Chat statistics: true)"
+        },
+        {
+          "file": "apps/web/tests/cua-run-code.e2e.ts",
+          "name": "shows standard CUA programs and their recorded source through the Web composition"
+        },
+        {
+          "file": "apps/web/tests/deepseek-messages-settings.e2e.ts",
+          "name": "keeps a foreign model drag from editing another provider input in 'WebKit'"
+        },
+        {
+          "file": "apps/web/tests/deepseek-messages-settings.e2e.ts",
+          "name": "shows a saved Anthropic key read-only and replaces it from the replace action in 'WebKit'"
+        },
+        {
+          "file": "apps/web/tests/default-workspace.e2e.ts",
+          "name": "web e2e: default Workspace > opens the default Workspace chooser from its external trigger ('WebKit')"
+        },
+        {
+          "file": "apps/web/tests/default-workspace.e2e.ts",
+          "name": "web e2e: default Workspace > prepares a blank Session on startup, reuses it after reload, and sends through the ordinary composer"
+        },
+        {
+          "file": "apps/web/tests/device-pairing.e2e.ts",
+          "name": "lets a paired mobile browser approve another device and keeps denied or cancelled applicants signed out behind a public mount"
+        },
+        {
+          "file": "apps/web/tests/draft-initialization.e2e.ts",
+          "name": "rematches the current draft after a delayed real skills catalog without replacing text, selection or undo history"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "aligns localized status rows by their glyphs in the Session panel at every width"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "archives a clean UI worktree and restores its retained branch"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "automatically shows a numbered PR that a PTC program views when gh JSON omits its URL"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "automatically shows a numbered PR when gh JSON omits its URL"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "closes diff menus when the darwin desktop shortcut deactivates a retained tab"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "closes diff menus when the win32 desktop shortcut deactivates a retained tab"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "creates the requested worktree for the first message, not for the notice an access mode change queues before it"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "keeps a narrow file header's viewed mark and menu inside its card and its name under the pointer"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "keeps local viewed marks across reloads, clears a mark when the file changes again, and views branch commits"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "keeps long branch details accessible by touch and keyboard across the hero row breakpoints"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "keeps tall branch and changed-file menus aligned with their triggers"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "keeps the changes toolbar and header on one line, folding view controls into the More menu and the header's controls into their compact forms as they narrow"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "keeps the first message waiting when the worktree cannot be created, tries again, and sends it without the worktree"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "opens a comment from the hover plus in one press without covering the line number or the code"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "opens the local changes of a clean checkout and shows other branches: a worktree's with every scope, another's from its commits"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "reports incomplete filter configuration and retries after it is corrected"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "sends the message that waited for a moved worktree once the worktree is back in place, without a restoration"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "shows the local changes of the Session by scope and the changes of its change requests, expanding unchanged lines"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "stages, unstages, and restores files of the local changes, and undoes a staged file from its notice"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "starts a Session in a worktree before its first message, follows its change request, and restores the removed worktree"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "starts the Session in a worktree when the first message is sent right after the option is checked"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "uses horizontal arrows to navigate files while preserving vertical scrolling and comment editing"
+        },
+        {
+          "file": "apps/web/tests/forge-panel.e2e.ts",
+          "name": "writes a left and a right comment at once, each inside its own column of the side-by-side row"
+        },
+        {
+          "file": "apps/web/tests/goal-multi-turn-actions.e2e.ts",
+          "name": "web e2e: Goal keeps one assistant action row per completed turn > keeps actions on both completed Goal turn tails"
+        },
+        {
+          "file": "apps/web/tests/jobs-panel-layering.e2e.ts",
+          "name": "web e2e: jobs panel layering > keeps the section and its live output in the conversation body beside the Browser dock and dismissable"
+        },
+        {
+          "file": "apps/web/tests/live-job-stream.e2e.ts",
+          "name": "web e2e: live job stream > streams a running job's real output into the expanded row, then settles it in place on kill"
+        },
+        {
+          "file": "apps/web/tests/markdown-wide-table.e2e.ts",
+          "name": "web e2e: Markdown tables wrap before scrolling inside the message column > keeps wide tables horizontally scrollable without hover in webkit"
+        },
+        {
+          "file": "apps/web/tests/menu-material.e2e.ts",
+          "name": "keeps the view options menu anchored and dismissible through WebKit window resizing"
+        },
+        {
+          "file": "apps/web/tests/minimal-preset.snapshot.ts",
+          "name": "minimal agent preset > expands the completed persistent Bash call in the Web conversation"
+        },
+        {
+          "file": "apps/web/tests/minimal-preset.snapshot.ts",
+          "name": "minimal agent preset > sends the exact RL prompt with shell and image schemas, then executes the persistent shell"
+        },
+        {
+          "file": "apps/web/tests/model-menu-observer.e2e.ts",
+          "name": "web e2e: model menu observers ('Chromium') > keeps reasoning efforts selectable after zooming with and without list overflow"
+        },
+        {
+          "file": "apps/web/tests/models-settings.e2e.ts",
+          "name": "web e2e: Models settings page configures a dormant provider > keeps mobile model actions, focus and keyboard order in 'WebKit'"
+        },
+        {
+          "file": "apps/web/tests/official-subagent-bundle.e2e.ts",
+          "name": "web snapshot: Official native subagent bundle > persists the SDK delegation, actual native result, and unchanged workspace"
+        },
+        {
+          "file": "apps/web/tests/open-in-app-menus.e2e.ts",
+          "name": "Open in Session menus > tracks real geometry and ignores unrelated portals in 'WebKit'"
+        },
+        {
+          "file": "apps/web/tests/pairing-completion.e2e.ts",
+          "name": "recognizes a delivered browser session when the pairing result crosses the local deadline"
+        },
+        {
+          "file": "apps/web/tests/pairing-recovery.e2e.ts",
+          "name": "recovers and replaces a request from the same browser and IP after repeated failures in en"
+        },
+        {
+          "file": "apps/web/tests/pairing-recovery.e2e.ts",
+          "name": "recovers and replaces a request from the same browser and IP after repeated failures in zh"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 0 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 1073741824 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 1610612736 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 2147483648 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 2684354560 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 3221225472 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 3758096384 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/pinned-clock.e2e.ts",
+          "name": "web e2e: pinned fixture clocks > runs page timers and reads the fixture day with the Host clock 536870912 ms behind it"
+        },
+        {
+          "file": "apps/web/tests/present.e2e.ts",
+          "name": "web e2e: explicit file delivery > announces mobile native opens and reveals on another device, and reports a deleted file"
+        },
+        {
+          "file": "apps/web/tests/present.e2e.ts",
+          "name": "web e2e: explicit file delivery > declares nested deliveries even when the enclosing program subsequently fails"
+        },
+        {
+          "file": "apps/web/tests/present.e2e.ts",
+          "name": "web e2e: explicit file delivery > opens current source files after edits and reload, and reports deletion without downloading"
+        },
+        {
+          "file": "apps/web/tests/ptc-escalation.e2e.ts",
+          "name": "web e2e: PTC program sandbox escalation ('scoped-repl') > keeps the file absent until approval and records the granted program"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl') > drives the recorded prompt to a settled turn (all modes)"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl') > expands the nested bash terminal inline before and after reload"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl') > inspects recorded PTC source, wrapping, and original JSON in the trajectory"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl') > matches the expanded conversation aria golden with stable anchors"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl') > renders the program header row over the source row and the sub-call rows"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl') > renders the same recorded tool round in Japanese without translating model or tool data"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl') > the durable log carries run_code with full-content sub-dispatches"
+        },
+        {
+          "file": "apps/web/tests/question-ptc.e2e.ts",
+          "name": "web e2e: PTC answered question > records a real subcall answer once and retains its bubble when process rows fold"
+        },
+        {
+          "file": "apps/web/tests/question-ptc.e2e.ts",
+          "name": "web e2e: PTC question withdrawn at the run_code deadline > moves the answered question to the composer when the deadline withdraws it"
+        },
+        {
+          "file": "apps/web/tests/replay-round-trip.e2e.ts",
+          "name": "web e2e: fresh round trip through the real assembly > exposes the assembled Web URL to the real bash tool"
+        },
+        {
+          "file": "apps/web/tests/replay-round-trip.e2e.ts",
+          "name": "web e2e: fresh round trip through the real assembly > matches the conversation aria golden with stable anchors"
+        },
+        {
+          "file": "apps/web/tests/replay-round-trip.e2e.ts",
+          "name": "web e2e: fresh round trip through the real assembly > rendered the settled turn: markdown, tool row, composer restore"
+        },
+        {
+          "file": "apps/web/tests/rich-text-quotes.e2e.ts",
+          "name": "web e2e: rich-text quotes > renders and restores rich quotes with uniform styling after reference recognition"
+        },
+        {
+          "file": "apps/web/tests/session-archive-active.e2e.ts",
+          "name": "web e2e: archiving a running Session stops it first > confirming stops the turn like the stop button, then hides the row"
+        },
+        {
+          "file": "apps/web/tests/session-archive-active.e2e.ts",
+          "name": "web e2e: archiving a running Session stops it first > refuses the plain archive of a running Session and asks to stop it instead"
+        },
+        {
+          "file": "apps/web/tests/session-archive-active.e2e.ts",
+          "name": "web e2e: archiving a running Session stops it first > the restored Session continues the conversation from a regular log"
+        },
+        {
+          "file": "apps/web/tests/session-inspector.e2e.ts",
+          "name": "inspects a replayed Session log and Chat groups through the optional bundle ('Chromium')"
+        },
+        {
+          "file": "apps/web/tests/session-inspector.e2e.ts",
+          "name": "inspects a replayed Session log and Chat groups through the optional bundle ('WebKit')"
+        },
+        {
+          "file": "apps/web/tests/session-replay-reload.e2e.ts",
+          "name": "web session replay > 'Chromium' restores an active stream, a completed turn, and a reopened session"
+        },
+        {
+          "file": "apps/web/tests/session-replay-reload.e2e.ts",
+          "name": "web session replay > 'WebKit' restores an active stream, a completed turn, and a reopened session"
+        },
+        {
+          "file": "apps/web/tests/shipped-composition.e2e.ts",
+          "name": "lets a preset producer reach the background-job registry"
+        },
+        {
+          "file": "apps/web/tests/skill-invocation-policy.e2e.ts",
+          "name": "web e2e: skill invocation policy through the real host > opens skill and file references beside the unchanged draft with matching hover backgrounds"
+        },
+        {
+          "file": "apps/web/tests/skill-invocation-policy.e2e.ts",
+          "name": "web e2e: skill invocation policy through the real host > renders every user-invocable skill and marks the user-only entry"
+        },
+        {
+          "file": "apps/web/tests/skill-user-invoke.e2e.ts",
+          "name": "web e2e: user-explicit skill invocation through the composer > claims /name args into a gesture bubble, logged instructions, and a replayed answer"
+        },
+        {
+          "file": "apps/web/tests/skill-user-invoke.e2e.ts",
+          "name": "web e2e: user-explicit skill invocation through the composer > previews sent skill and quoted file references with prose-link hover styling after reloading history"
+        },
+        {
+          "file": "apps/web/tests/standalone-string-editor.e2e.ts",
+          "name": "web snapshot: standalone string editor through PTC > executes the explicitly composed SDK tool, persists its subcall, and verifies the created file"
+        },
+        {
+          "file": "apps/web/tests/support-timezone.e2e.ts",
+          "name": "keeps browser timers and animation frames live with the Host date pinned, including reload"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "keeps copy tooltips hidden during a WebKit touch copy"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in compact mode"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in standard mode"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in verbose mode"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > folds the Turn process after the completed reply becomes the answer"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > keeps a focused process member open when the completed reply arrives"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > keeps usage without estimating activity from a loaded reply"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > matches the canonical persisted session"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > shows exact completed-Turn usage and expands its available facts"
+        },
+        {
+          "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+          "name": "web e2e: assistant IconActions wait for the turn to end > withholds the footer while the turn runs and grants it at turn/end"
+        },
+        {
+          "file": "apps/web/tests/voice-input.e2e.ts",
+          "name": "guides voice setup, records from standby and submits only the reviewed transcript through Session replay"
+        },
+        {
+          "file": "apps/web/tests/worktree-opt-in.e2e.ts",
+          "name": "offers the worktree option without the forge rows and requests the branch it shows after a read on window focus"
+        },
+        {
+          "file": "apps/web/tests/worktree-opt-in.e2e.ts",
+          "name": "persists the unified review and worktree switch and retains checkouts after disabling"
+        }
+      ],
+      "suiteFailures": [
+        {
+          "file": "apps/web/tests/approval-composer.e2e.ts",
+          "name": "web e2e: approval takeover through button"
+        },
+        {
+          "file": "apps/web/tests/approval-composer.e2e.ts",
+          "name": "web e2e: approval takeover through keyboard"
+        },
+        {
+          "file": "apps/web/tests/changed-files-turn.e2e.ts",
+          "name": "web e2e: a git workspace turn ends with its changed files"
+        },
+        {
+          "file": "apps/web/tests/chat-continuous-conversation.e2e.ts",
+          "name": "web e2e: continuous conversation grown through the composer"
+        },
+        {
+          "file": "apps/web/tests/declared-reasoning.e2e.ts",
+          "name": "web e2e: declared reasoning efforts reach the composer ('WebKit')"
+        },
+        {
+          "file": "apps/web/tests/menu-position.e2e.ts",
+          "name": "menu layout margins ('WebKit')"
+        },
+        {
+          "file": "apps/web/tests/minimal-preset.snapshot.ts",
+          "name": "minimal agent preset"
+        },
+        {
+          "file": "apps/web/tests/official-subagent-bundle.e2e.ts",
+          "name": "web snapshot: Official native subagent bundle"
+        },
+        {
+          "file": "apps/web/tests/present.e2e.ts",
+          "name": "web e2e: explicit file delivery"
+        },
+        {
+          "file": "apps/web/tests/ptc-escalation.e2e.ts",
+          "name": "web e2e: PTC program sandbox escalation ('scoped-repl')"
+        },
+        {
+          "file": "apps/web/tests/ptc-round.e2e.ts",
+          "name": "web e2e: PTC mode round renders nested sub-calls ('scoped-repl')"
+        },
+        {
+          "file": "apps/web/tests/replay-round-trip.e2e.ts",
+          "name": "web e2e: fresh round trip through the real assembly"
+        },
+        {
+          "file": "apps/web/tests/session-drag-scroll.e2e.ts",
+          "name": "web e2e: session drag scrolling"
+        },
+        {
+          "file": "apps/web/tests/skill-user-invoke.e2e.ts",
+          "name": "web e2e: user-explicit skill invocation through the composer"
+        },
+        {
+          "file": "apps/web/tests/standalone-string-editor.e2e.ts",
+          "name": "web snapshot: standalone string editor through PTC"
+        }
+      ]
+    }
+  }
+}
