@@ -2,16 +2,20 @@ name: Fork PR
 
 on:
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 17 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: fork-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: fork-pr-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+  PROFILE: ${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
   DSH_TELEMETRY_DISABLED: '1'
   DSH_SNAPSHOT: replay
   DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
@@ -39,11 +43,11 @@ jobs:
         id: select
         run: |
           git merge-base --is-ancestor "$BASE_SHA" HEAD
-          pnpm --silent run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --list > "$RUNNER_TEMP/plan.json"
+          pnpm --silent run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --profile "$PROFILE" --list > "$RUNNER_TEMP/plan.json"
           node verification/fork-ci.mjs "$RUNNER_TEMP/plan.json"
       - name: Check verification tooling
         if: steps.select.outputs.self == 'true'
-        run: pnpm run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --lane self
+        run: pnpm run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --profile "$PROFILE" --lane self
       - uses: actions/upload-artifact@v7.0.1
         if: always() && !cancelled()
         with:
@@ -75,22 +79,27 @@ jobs:
           node-version: '24.22.3'
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      - name: Type-check without bundling
+        if: matrix.lane == 'typecheck'
+        run: pnpm run typecheck
       - name: Prepare the hosted runner sandbox
+        if: matrix.lane != 'typecheck'
         run: bash scripts/prepare-ci-bubblewrap.sh
       - name: Install browsers
         if: matrix.lane == 'web'
         run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium webkit
       - name: Run affected tests
+        if: matrix.lane != 'typecheck'
         env:
           # Keep sandbox workspaces outside the writable /tmp mount.
           TMPDIR: ${{ runner.temp }}
           LANE: ${{ matrix.lane }}
-        run: pnpm run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --lane "$LANE" --workers 2
+        run: pnpm run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --profile "$PROFILE" --lane "$LANE" --workers 2
       - name: Check aggregate types against the built workspace
         if: "!cancelled() && matrix.lane == 'web'"
         run: pnpm run build:check
       - uses: actions/upload-artifact@v7.0.1
-        if: always() && !cancelled()
+        if: always() && !cancelled() && matrix.lane != 'typecheck'
         with:
           name: affected-${{ matrix.lane }}
           path: .mutator/verification/diff/run-*/summary.json

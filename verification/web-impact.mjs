@@ -103,12 +103,14 @@ function relevant(file) {
  * Unmapped runtime changes widen the entire plan, including mixed changes.
  * @param root - Workspace directory.
  * @param changedPaths - Repository-relative paths, including removed paths.
+ * @param complete - Include every Web project.
  * @returns Selected Web files, inventory size and selection reasons.
  */
-export async function webImpact(root, changedPaths) {
+export async function webImpact(root, changedPaths, complete = false) {
   const files = globSync(webTestGlobs, { cwd: root, exclude: ['**/node_modules/**'] }).map(unix).sort()
   const reasons = []
   const full = reason => ({ files, total: files.length, reasons: [...reasons, 'Full Web: ' + reason] })
+  if (complete) return full('requested')
   const changes = [...new Set(changedPaths)].filter(relevant)
   const seeds = new Set()
   let graph

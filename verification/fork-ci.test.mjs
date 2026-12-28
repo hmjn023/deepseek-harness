@@ -10,10 +10,11 @@ const workflow = name => load(readFileSync('.github/workflows/' + name + '.yml',
 
 test('the PR runs the merge against its event base without credentials or a second full Linux run', () => {
   const ci = workflow('fork-pr')
-  assert.deepEqual(ci.on, { pull_request: null })
+  assert.deepEqual(ci.on, { pull_request: null, workflow_dispatch: null, schedule: [{ cron: '27 17 * * *' }] })
+  assert.equal(ci.env.PROFILE, "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}")
   assert.deepEqual(ci.permissions, { contents: 'read' })
-  assert.equal(ci.concurrency['cancel-in-progress'], true)
-  assert.equal(ci.env.BASE_SHA, '${{ github.event.pull_request.base.sha }}')
+  assert.equal(ci.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}")
+  assert.equal(ci.env.BASE_SHA, '${{ github.event.pull_request.base.sha || github.sha }}')
   assert.equal(ci.env.DSH_SNAPSHOT, 'replay')
   assert.equal(ci.jobs.plan.if, "github.repository == 'hmjn023/deepseek-harness'")
   assert.deepEqual(workflow('ci').on, { workflow_call: null })
@@ -25,7 +26,7 @@ test('the PR runs the merge against its event base without credentials or a seco
     const commands = job.steps.filter(step => step.run?.includes('verify:diff'))
     assert.ok(commands.length)
     for (const step of commands) {
-      assert.match(step.run, /verify:diff "\$BASE_SHA" --baseline "\$BASE_SHA"/)
+      assert.match(step.run, /verify:diff "\$BASE_SHA" --baseline "\$BASE_SHA" --profile "\$PROFILE"/)
       assert.equal(step['continue-on-error'], undefined)
     }
   }
@@ -36,7 +37,8 @@ test('the PR runs the merge against its event base without credentials or a seco
   const browsers = affected.steps.find(step => step.run?.includes('playwright install'))
   assert.equal(browsers.if, "matrix.lane == 'web'")
   const upload = affected.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))
-  assert.equal(upload.if, 'always() && !cancelled()')
+  assert.equal(upload.if, "always() && !cancelled() && matrix.lane != 'typecheck'")
+  assert.equal(affected.steps.find(step => step.run === 'pnpm run typecheck').if, "matrix.lane == 'typecheck'")
   assert.equal(upload.with.path, '.mutator/verification/diff/run-*/summary.json')
 })
 
@@ -58,7 +60,7 @@ test('only fixed, nonempty lanes reach the matrix even with multiline filenames'
   const changed = { files: ['one\nself=false'], total: 2 }
   assert.equal(run({ unit: empty, web: empty }), 'lanes=[]\nself=true\n')
   assert.equal(run({ unit: empty, web: changed }), 'lanes=["web"]\nself=true\n')
-  assert.equal(run({ unit: changed, web: empty }), 'lanes=["unit"]\nself=true\n')
+  assert.equal(run({ unit: changed, web: empty }), 'lanes=["unit","typecheck"]\nself=true\n')
   assert.equal(run({ unit: changed, web: changed }), 'lanes=["unit","web"]\nself=true\n')
   assert.doesNotMatch(readFileSync(summary, 'utf8'), /self=false/)
   assert.throws(() => run({ unit: empty }))

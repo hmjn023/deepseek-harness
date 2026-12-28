@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, posix, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { unitImpact, workflow } from './unit-impact.mjs'
+import { metadata, prScope } from './pr-scope.mjs'
 import { webImpact } from './web-impact.mjs'
 import { execaSync } from 'execa'
 import { baseline, batches, changes, compareFailures, productInputs } from './diff-plan.mjs'
@@ -12,6 +13,7 @@ const root = process.cwd()
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    profile: { type: 'string', default: 'affected' },
     list: { type: 'boolean' }, built: { type: 'boolean' }, baseline: { type: 'string' },
     lane: { type: 'string', multiple: true }, path: { type: 'string', multiple: true },
     workers: { type: 'string' }, help: { type: 'boolean' },
@@ -20,6 +22,7 @@ const { values, positionals } = parseArgs({
 if (values.help) {
   console.log(`pnpm run verify:diff [ref] [--list] [--lane unit|web|self|expected|snapshot|e2e]
   Default: unit + Web + workflow self-tests affected since HEAD, including untracked files.
+  --profile affected|pr|full  All affected (default), bounded PR consumers, or entire inventories.
   --path <repo-relative path>  Substitute an explicit change set (repeatable).
   --lane <name>               Restrict lanes (repeatable). Additional integration lanes run in full.
   --workers N                 Vitest worker limit (Web defaults to 1).
@@ -28,6 +31,8 @@ if (values.help) {
   --list                      Print the plan as JSON without building or testing.`)
   process.exit(0)
 }
+const profile = values.profile
+if (!['affected', 'pr', 'full'].includes(profile)) throw new Error('Invalid verification profile')
 const lanes = new Set(values.lane ?? ['self', 'unit', 'web'])
 const valid = ['self', 'unit', 'web', 'expected', 'snapshot', 'e2e']
 if (positionals.length > 1 || (values.path && positionals.length)) throw new Error('Choose one ref or --path inputs')
@@ -54,17 +59,35 @@ const change = values.path
   : changes(root, positionals[0] ?? 'HEAD')
 // GitHub discovers workflows directly under this directory. Keep other CI inputs in the product graph.
 const workflows = change.files.filter(file => workflow.test(file))
-const candidates = change.files.filter(file => !workflow.test(file) && file !== '.github/AGENTS.md')
+const candidates = change.files.filter(file => !workflow.test(file) && !metadata(file))
 const inputs = change.sha ? productInputs(root, change.sha, candidates) : candidates
 const prior = baseline(root, values.baseline)
 const plan = {
-  change, baseline: prior.commit ?? null, unavailable: prior.unavailable, lanes: {},
+  change, profile, baseline: prior.commit ?? null, unavailable: prior.unavailable, lanes: {},
 }
 if (lanes.has('self')) {
-  plan.self = workflows.length > 0 || change.files.some(path => path.startsWith('verification/') || path === 'package.json')
+  plan.policy = profile === 'full' || change.files.some(file => file.startsWith('.github/issue-management/'))
+  plan.self = profile === 'full' || workflows.length > 0
+    || change.files.some(path => path.startsWith('verification/') || path === 'package.json')
 }
-if (lanes.has('unit')) plan.lanes.unit = await unitImpact(root, [...inputs, ...workflows])
-if (lanes.has('web')) plan.lanes.web = await webImpact(root, inputs)
+for (const lane of ['unit', 'web']) {
+  if (!lanes.has(lane)) continue
+  const files = lane === 'unit' ? [...inputs, ...workflows] : inputs
+  const select = paths => lane === 'unit'
+    ? unitImpact(root, paths, process.platform, profile === 'full')
+    : webImpact(root, paths, profile === 'full')
+  const result = await select(files)
+  plan.lanes[lane] = result
+  if (profile !== 'pr') continue
+  // Preserve test dependencies even when the same PR edits production code.
+  const auxiliary = file => file.includes('/tests/') || workflow.test(file)
+  const sources = files.filter(file => !auxiliary(file)
+    && !/^(?:verification|docs)\//.test(file) && !/^[^/]+\.md$/.test(file) && !/(?:^|\/)README(?:\.zh)?\.md$/.test(file))
+  if (!sources.length) continue
+  const other = files.filter(auxiliary)
+  const required = other.length ? (await select(other)).files : []
+  plan.lanes[lane] = prScope(root, sources, lane, result, required)
+}
 for (const lane of ['expected', 'snapshot', 'e2e']) {
   if (lanes.has(lane)) plan.lanes[lane] = { full: true, reasons: ['Explicit full lane'] }
 }
@@ -94,6 +117,10 @@ function execute() {
     console.log(lane, spec.full ? 'full' : spec.files.length + '/' + spec.total, spec.reasons.slice(0, 3).join(', '))
   }
 
+  if (plan.policy) {
+    summary.policyExit = invoke(process.execPath, ['--test', '.github/issue-management/policy.test.mjs'])
+    save()
+  }
   if (plan.self) {
     summary.selfExit = invoke('pnpm', ['run', 'verify:self'])
     save()
