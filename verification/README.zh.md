@@ -15,6 +15,10 @@ pnpm run verify:diff HEAD~1 --lane web --list
 pnpm run verify:diff --path apps/web/tests/composer-shortcuts.e2e.ts --built
 ```
 
+使用 `pnpm run verify:diff origin/master --profile pr --list` 预览 PR 选中的测试。源码变更会保留修改包的单元测试并抽取使用方测试，目标为 80 个单元测试文件和 6 个 Web 文件。Web 优先检查受影响的启动和输入框快捷键。直接修改的测试及其依赖关系可使数量超过目标。计划记录推迟执行的数量。共享构建配置、锁文件、Typert 和删除的源码保留完整的影响范围。根目录 Git 忽略规则和文档翻译记录不触发产品测试。议题管理变更运行策略测试。
+
+使用 `pnpm run verify:diff --profile full` 运行全部单元测试和 Web 测试、验证工具自测和议题策略测试。手动和每晚执行的 Fork PR 使用此模式，定时执行时间为 UTC 17:27。Web 任务在构建后检查类型。只有单元测试时，并行运行无需打包的类型检查。
+
 默认检查相对 HEAD 的已跟踪和未跟踪变更，运行受影响的单元测试和 Web 测试。验证流程变更还会运行 `verify:self`。位置参数指定起始 Git 提交。重复使用 `--path` 可改为手动指定变更集合。大范围改动先用 `--list` 预览 JSON 计划。可重复使用 `--lane` 限定范围。额外的 `expected`、`snapshot` 和 `e2e` 各自按需全量运行。已注册的测试和模型另用 `verify:changed` 运行。
 
 单元测试选择跟踪工作区使用方、测试依赖及脚本导入。单元测试清单会排除当前平台上两个 Vitest 项目都跳过的文件。已选文件未出现在测试报告中时，验证仍会失败。Web 测试选择跟踪测试导入、夹具引用和对可选功能包的引用。静态分析可能漏掉动态查找。共享运行时代码变更、删除 Web 输入或无法分类的输入可能选中全部 Web 文件。执行器保留独立运行的 Web 项目和分片，默认使用回放模式和一个 Web 工作进程。用 `--workers N` 设置 Vitest 并发数。执行器为 Web 和集成测试准备本地构建产物，为单元测试准备原生扩展。仅在产物已更新时使用 `--built`。

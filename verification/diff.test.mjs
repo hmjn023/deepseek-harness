@@ -140,3 +140,41 @@ test('CLI prints complete JSON for broad changes and rejects ambiguous selection
     assert.throws(() => list(...args))
   }
 })
+
+test('repository metadata stays out of product lanes without hiding mixed runtime changes', () => {
+  const metadata = ['.gitignore', '.agents/notes/implemented/process/foo.i18n.yaml', '.github/issue-management/policy.test.mjs',
+    'packages/util/deque/README.i18n.yaml']
+  const paths = metadata.flatMap(file => ['--path', file])
+  const plan = list('--profile', 'pr', ...paths)
+  assert.equal(plan.policy, true)
+  assert.deepEqual(plan.lanes.unit.files, [])
+  assert.deepEqual(plan.lanes.web.files, [])
+  const mixed = list('--profile', 'pr', ...paths, '--path', 'pnpm-lock.yaml')
+  for (const lane of Object.values(mixed.lanes)) assert.equal(lane.files.length, lane.total)
+  const full = list('--profile', 'full', '--path', '.gitignore')
+  assert.ok(full.self && full.policy)
+  for (const lane of Object.values(full.lanes)) assert.equal(lane.files.length, lane.total)
+  assert.throws(() => list('--profile', 'typo'))
+})
+
+test('PR sampling retains owners, explicit tests and their importers while reducing consumer fan-out', () => {
+  const paths = ['--path', 'packages/util/deque/src/index.ts', '--path', 'packages/experimental/forge-gitlab/tests/status.spec.ts',
+    '--path', 'apps/web/tests/preview-boot.e2e.ts']
+  const { unit, web } = list('--profile', 'pr', ...paths).lanes
+  assert.ok(unit.files.includes('packages/util/deque/tests/deque.spec.ts'))
+  for (const file of ['status', 'plugin', 'provider']) {
+    assert.ok(unit.files.includes('packages/experimental/forge-gitlab/tests/' + file + '.spec.ts'))
+  }
+  assert.ok(web.files.includes('apps/web/tests/preview-boot.e2e.ts'))
+  assert.ok(web.files.includes('apps/web/tests/composer-shortcuts.e2e.ts'))
+  assert.ok(unit.deferred > 0 && web.deferred > 0)
+  const affected = list(...paths).lanes
+  for (const [name, lane] of Object.entries({ unit, web })) {
+    assert.equal(lane.files.length + lane.deferred, affected[name].files.length)
+  }
+})
+
+test('a removed source keeps the complete affected scope even with mixed metadata', () => {
+  const paths = ['--path', '.gitignore', '--path', 'packages/util/deque/src/no-longer-present.ts']
+  assert.deepEqual(list('--profile', 'pr', ...paths).lanes, list(...paths).lanes)
+})

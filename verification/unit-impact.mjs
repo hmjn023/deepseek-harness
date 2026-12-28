@@ -88,14 +88,16 @@ function scriptImpact(root, edits, tests, workspace, inventory) {
  * @param root - Absolute repository root.
  * @param changedPaths - Tracked changes and untracked inputs.
  * @param platform - Host platform used by Vitest.
+ * @param full - Include the complete enabled inventory.
  * @returns Sorted test files, enabled inventory size and selection reasons.
  */
-export async function unitImpact(root, changedPaths, platform = process.platform) {
+export async function unitImpact(root, changedPaths, platform = process.platform, full = false) {
   const excluded = new Set(paths(root, unitProjectExcludes(platform)))
   const specs = new Set(paths(root, unitTestGlobs))
   const inventory = [...specs].filter(file => !excluded.has(file))
   const total = inventory.length
   const all = reason => ({ files: inventory, total, reasons: [reason] })
+  if (full) return all('Full verification requested')
   const selected = new Set()
   const changed = []
   const scripts = []
