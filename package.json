@@ -32,6 +32,7 @@
     "verify:changed": "node verification/cli.mjs changed",
     "verify:rank": "node verification/cli.mjs rank",
     "verify:batch": "node verification/cli.mjs batch",
+    "verify:diff": "node verification/diff.mjs",
     "verify:self": "node --test verification/*.test.mjs",
     "verify:inbox": "node verification/cli.mjs verify inbox",
     "verify:inbox:test": "node verification/cli.mjs test inbox",

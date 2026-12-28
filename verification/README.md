@@ -4,6 +4,21 @@ English | [中文](README.zh.md)
 
 From the repository root on Node 24, use `pnpm run verify:list` to inspect registered suites and `pnpm run verify` to run their Vitest suites and available TLA-ts models. Mutation testing is opt-in. Run `pnpm run verify:self` to check the workflow itself.
 
+## Run affected tests
+
+```sh
+pnpm run verify:diff --list
+pnpm run verify:diff
+pnpm run verify:diff HEAD~1 --lane web --list
+pnpm run verify:diff --path apps/web/tests/composer-shortcuts.e2e.ts --built
+```
+
+The default scope covers unit and Web tests affected by tracked and untracked changes since HEAD. Workflow edits also run `verify:self`. A positional Git ref changes the starting commit. Repeated `--path` arguments replace Git discovery. Preview the JSON plan with `--list` before running a broad change. Repeat `--lane` to restrict the selection. The extra lanes `expected`, `snapshot` and `e2e` each run in full when requested. Use `verify:changed` separately for registered suites and models.
+
+Unit selection follows workspace consumers, test dependencies and script imports. Web selection follows test imports, fixture references and references to optional bundles. Dynamic lookups can escape static analysis. Changes to shared runtime code, deleted Web inputs or unclassified inputs can select every Web file. The runner preserves isolated Web projects and slices. It uses replay mode and one Web worker by default. Set `--workers N` to override Vitest parallelism. The runner prepares local artifacts for Web and integration tests, or the native addon for unit tests. Use `--built` only with current outputs.
+
+The [master record](baselines/432f09ce4b1e2da2c51a6e1c567bf2046d992018.json) stores failure names after retries. The runner checks the complete source tree of the ancestor at `origin/master`, Node and Vitest versions, OS and architecture. Use `--baseline <ref>` to select another ancestor explicitly. Missing or incompatible history leaves failures unmatched. Each run writes a plan and results to `.mutator/verification/diff/run-*/summary.json`. Matches use the lane, file, suite or test kind and full name. A match does not establish a common cause. All failures retain a nonzero exit status. Unselected tests have no new verdict.
+
 ## Add a target
 
 ```sh

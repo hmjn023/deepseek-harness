@@ -4,6 +4,21 @@
 
 在仓库根目录使用 Node 24，运行 `pnpm run verify:list` 查看已注册的测试，运行 `pnpm run verify` 执行 Vitest 测试和已有的 TLA-ts 模型。变异测试单独运行。使用 `pnpm run verify:self` 检查验证流程本身。
 
+## 运行受影响的测试
+
+```sh
+pnpm run verify:diff --list
+pnpm run verify:diff
+pnpm run verify:diff HEAD~1 --lane web --list
+pnpm run verify:diff --path apps/web/tests/composer-shortcuts.e2e.ts --built
+```
+
+默认检查相对 HEAD 的已跟踪和未跟踪变更，运行受影响的单元测试和 Web 测试。验证流程变更还会运行 `verify:self`。位置参数指定起始 Git 提交。重复使用 `--path` 可改为手动指定变更集合。大范围改动先用 `--list` 预览 JSON 计划。可重复使用 `--lane` 限定范围。额外的 `expected`、`snapshot` 和 `e2e` 各自按需全量运行。已注册的测试和模型另用 `verify:changed` 运行。
+
+单元测试选择跟踪工作区使用方、测试依赖及脚本导入。Web 测试选择跟踪测试导入、夹具引用和对可选功能包的引用。静态分析可能漏掉动态查找。共享运行时代码变更、删除 Web 输入或无法分类的输入可能选中全部 Web 文件。执行器保留独立运行的 Web 项目和分片，默认使用回放模式和一个 Web 工作进程。用 `--workers N` 设置 Vitest 并发数。执行器为 Web 和集成测试准备本地构建产物，为单元测试准备原生扩展。仅在产物已更新时使用 `--built`。
+
+[master 记录](baselines/432f09ce4b1e2da2c51a6e1c567bf2046d992018.json) 保存重试后的失败名称。执行器核对 `origin/master` 指向的祖先提交的完整源码树、Node 和 Vitest 版本、操作系统与架构。用 `--baseline <ref>` 显式选择其他祖先提交。记录缺失或不兼容时，失败项均标为未匹配。每次运行将计划和结果写入 `.mutator/verification/diff/run-*/summary.json`。匹配依据为测试通道、文件、套件或用例类别和完整名称。名称匹配不能证明原因相同。所有失败均保留非零退出码。未选中的测试没有新结论。
+
 ## 添加目标
 
 ```sh
