@@ -33,7 +33,8 @@ function inputs(
 ): Inputs {
   const { DSH_CLIENT_GIT_DIRTY: dirty, ...values } = environment
   const shared = createHash('sha256').update(JSON.stringify([
-    process.version, process.platform, process.arch, process.env.NODE_ENV, compiler, Object.entries(values).sort(),
+    process.version, process.platform, process.arch, process.env.NODE_ENV, process.env.DSH_TYPERT_BACKEND,
+    compiler, Object.entries(values).sort(),
     Object.entries(process.env).filter(([key]) => key.startsWith('TSDOWN_')).sort(),
   ]))
   const sources: Record<string, string> = {}

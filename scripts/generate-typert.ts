@@ -8,6 +8,7 @@
  * Typert analysis and emission failures still fail this pass.
  *
  * Usage: `tsx scripts/generate-typert.ts [--package <name>]...`. Omit the filter for a full pass.
+ * DSH_TYPERT_BACKEND selects tsrs (default), tsgo, ts6, or ts6-stable for Host generation.
  * Selection limits writes only. Declaration merges still use the full Host graph.
  * Exit status 0 means every artifact was written, 1 means generation failed, and 2 means the
  * command line was invalid.
@@ -19,10 +20,10 @@ import { performance } from 'node:perf_hooks'
 import { writeWorkspaceArtifacts } from '../packages/typert/generator/src/emit/artifact-files.ts'
 import { TypertAnalysisError } from '../packages/typert/generator/src/compiler/analyzer.ts'
 import { TypertEmitError } from '../packages/typert/generator/src/emit/emitter.ts'
-import { findWorkspaceRoot, WorkspaceTypertGenerator } from '../packages/typert/generator/src/workspace.ts'
+import { findWorkspaceRoot } from '../packages/typert/generator/src/workspace.ts'
 import type { WorkspaceEmitResult } from '../packages/typert/generator/src/workspace.ts'
 import { HOST_ARTIFACT_FILES, typertContributors } from './typert-contributors.ts'
-import { WORKSPACE_TYPERT_FACES } from './typert-faces.ts'
+import { analyzeTypert, typertBackend } from './typert-analysis.ts'
 
 /**
  * Stage at which one pass failed. `locate` and `generate` change no file; `write` leaves the
@@ -56,10 +57,6 @@ const STAGE_ACTIONS: Readonly<Record<TypertGenerationStage, string>> = {
   write: 'Fix the file-system error above, then rerun this command; until a run succeeds, lib/typert.* files may come from two generations.',
 }
 
-// Host package compilation owns TypeScript diagnostics, as it does for the
-// tsdown plugin; rejecting build outputs lets this pass run before package compilation.
-const GENERATION_OPTIONS = { checkDiagnostics: false, rejectBuildOutputs: true } as const
-
 /**
  * Generate and write selected Typert artifacts in the workspace containing `start`.
  * @param start - directory inside the workspace; its nearest ancestor holding `tsconfig.host.json` and `packages/` is the root.
@@ -92,8 +89,8 @@ export function generateWorkspaceTypert(start: string, packages?: readonly strin
         retired.push(output)
       }
     }
-    const generator = new WorkspaceTypertGenerator(root, GENERATION_OPTIONS)
-    artifacts = active.length === 0 ? [] : generator.generate(active, WORKSPACE_TYPERT_FACES)
+    const backend = typertBackend(process.env.DSH_TYPERT_BACKEND)
+    artifacts = active.length === 0 ? [] : analyzeTypert(root, backend, active).artifacts
     const generated = new Set(artifacts.map(artifact => artifact.package))
     for (const name of active) {
       if (!generated.has(name)) throw new TypertAnalysisError(`No Host Typert surface for ${name}`)
