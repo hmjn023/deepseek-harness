@@ -6,7 +6,7 @@ From the repository root on Node 24, use `pnpm run verify:list` to inspect regis
 
 ## Run affected tests
 
-On this fork, [PR verification](../.github/workflows/fork-pr.yml) compares the proposed merge with the base commit from the PR event. Workflow edits select the verification self-tests. Only nonempty unit and Web selections start test jobs. The plan and test summaries are available as Actions artifacts for seven days.
+On this fork, [PR verification](../.github/workflows/fork-pr.yml) compares the proposed merge with the base commit from the PR event. Workflow edits select verification self-tests and unit tests that inspect GitHub Actions workflows. Only nonempty unit and Web selections start test jobs. The plan and test summaries are available as Actions artifacts for seven days.
 
 ```sh
 pnpm run verify:diff --list

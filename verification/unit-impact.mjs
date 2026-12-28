@@ -2,6 +2,8 @@ import { globSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { unitTestGlobs, unitProjectExcludes } from '../scripts/vitest-unit-projects.ts'
 
+export const workflow = /^\.github\/workflows\/[^/]+\.ya?ml$/
+
 function paths(root, patterns) {
   return globSync(patterns, { cwd: root, exclude: ['**/node_modules/**'] })
     .map(file => file.replaceAll('\\', '/')).sort()
@@ -95,9 +97,14 @@ export async function unitImpact(root, changedPaths, platform = process.platform
   const changed = []
   const scripts = []
   const tests = []
+  let workflowChanged = false
   for (const path of changedPaths) {
     const file = posix.normalize(path.replaceAll('\\', '/'))
     if (/^(verification|docs)\//.test(file) || /(?:^|\/)README(?:\.zh)?\.md$/.test(file)) continue
+    if (workflow.test(file)) {
+      workflowChanged = true
+      continue
+    }
     if (specs.has(file)) {
       if (!excluded.has(file)) selected.add(file)
       continue
@@ -120,6 +127,14 @@ export async function unitImpact(root, changedPaths, platform = process.platform
     for (const file of inventory) {
       if (workspace?.tests.has(owner(file)) || affected.has(file)) selected.add(file)
     }
+  }
+  if (workflowChanged) {
+    // Some specs build paths dynamically or inspect multiple reusable workflows together.
+    for (const file of inventory) {
+      const source = readFileSync(join(root, file), 'utf8')
+      if (/\.github[/'",\s]+workflows\b/.test(source) || /-workflow\.spec\.ts$/.test(file)) selected.add(file)
+    }
+    reasons.push('Workflow configuration tests')
   }
   return { files: [...selected].sort(), total, reasons }
 }

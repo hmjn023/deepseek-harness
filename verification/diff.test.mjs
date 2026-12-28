@@ -106,11 +106,14 @@ function list(...args) {
 }
 
 test('workflow edits select self-tests and retain the product scope in mixed changes', () => {
-  const workflows = ['.github/workflows/ci.yml', '.github/workflows/removed.yaml']
+  const workflows = ['.github/workflows/ci.yml', '.github/workflows/removed.yaml', '.github/workflows/windows-package.yml']
   const plan = list(...workflows.flatMap(file => ['--path', file]))
   assert.deepEqual(plan.change.files, workflows)
   assert.equal(plan.self, true)
-  assert.deepEqual(plan.lanes.unit.files, [])
+  for (const name of ['ci', 'windows-package', 'macos-package']) {
+    assert.ok(plan.lanes.unit.files.includes('scripts/' + name + '-workflow.spec.ts'))
+  }
+  assert.ok(plan.lanes.unit.files.length < plan.lanes.unit.total)
   assert.deepEqual(plan.lanes.web.files, [])
 
   const unit = 'packages/util/deque/tests/deque.spec.ts'
@@ -118,6 +121,7 @@ test('workflow edits select self-tests and retain the product scope in mixed cha
   const mixed = list('--path', workflows[0], '--path', unit, '--path', web)
   assert.equal(mixed.self, true)
   assert.ok(mixed.lanes.unit.files.includes(unit))
+  assert.ok(mixed.lanes.unit.files.includes('scripts/ci-workflow.spec.ts'))
   assert.deepEqual(mixed.lanes.web.files, [web])
 })
 

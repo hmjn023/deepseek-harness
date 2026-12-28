@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, posix, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { unitImpact } from './unit-impact.mjs'
+import { unitImpact, workflow } from './unit-impact.mjs'
 import { webImpact } from './web-impact.mjs'
 import { execaSync } from 'execa'
 import { baseline, batches, changes, compareFailures, productInputs } from './diff-plan.mjs'
@@ -53,7 +53,7 @@ const change = values.path
   ? { files: [...new Set(values.path.map(inputPath))] }
   : changes(root, positionals[0] ?? 'HEAD')
 // GitHub discovers workflows directly under this directory. Keep other CI inputs in the product graph.
-const workflow = /^\.github\/workflows\/[^/]+\.ya?ml$/
+const workflows = change.files.filter(file => workflow.test(file))
 const candidates = change.files.filter(file => !workflow.test(file) && file !== '.github/AGENTS.md')
 const inputs = change.sha ? productInputs(root, change.sha, candidates) : candidates
 const prior = baseline(root, values.baseline)
@@ -61,9 +61,9 @@ const plan = {
   change, baseline: prior.commit ?? null, unavailable: prior.unavailable, lanes: {},
 }
 if (lanes.has('self')) {
-  plan.self = change.files.some(path => workflow.test(path) || path.startsWith('verification/') || path === 'package.json')
+  plan.self = workflows.length > 0 || change.files.some(path => path.startsWith('verification/') || path === 'package.json')
 }
-if (lanes.has('unit')) plan.lanes.unit = await unitImpact(root, inputs)
+if (lanes.has('unit')) plan.lanes.unit = await unitImpact(root, [...inputs, ...workflows])
 if (lanes.has('web')) plan.lanes.web = await webImpact(root, inputs)
 for (const lane of ['expected', 'snapshot', 'e2e']) {
   if (lanes.has(lane)) plan.lanes[lane] = { full: true, reasons: ['Explicit full lane'] }
