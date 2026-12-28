@@ -404,6 +404,13 @@ describe('package project compilation', () => {
     expect(() => { compileReferencedProjects(root, compiler, 'host') }).toThrow('Cannot read file')
   })
 
+  it('rejects malformed JSON even when a native parser can recover the references', () => {
+    const { root } = fixture()
+    const path = join(root, 'tsconfig.host.json')
+    writeFileSync(path, readFileSync(path, 'utf8') + 'trailing')
+    expect(() => referencedProjectsArgs(root, 'host')).toThrow('Unexpected token')
+  })
+
   it('rejects invalid compiler options', () => {
     const { root } = fixture()
     writeFileSync(join(root, 'tsconfig.host.json'), JSON.stringify({

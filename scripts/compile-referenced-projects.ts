@@ -7,8 +7,9 @@ import { spawn, spawnSync } from 'node:child_process'
 import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import ts from 'typescript'
+import { API } from 'tsrs/sync'
 import { pnpmCommand } from './release/process.ts'
+import { buildConfig } from './ts-project.ts'
 import { compilerDisplayCommand, implementationArgs, resolveCommandCompiler } from './typescript-compiler.ts'
 import type { TypeScriptCompiler } from './typescript-compiler.ts'
 
@@ -59,21 +60,14 @@ export function referencedProjectsArgs(
   mode: CompilationMode = 'checked',
 ): string[] {
   const configPath = resolve(root, `tsconfig.${face}.json`)
-  const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic(diagnostic) {
-      throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
-    },
-  })
-  if (config === undefined) throw new Error(`compile-referenced-projects: cannot read ${configPath}`)
+  using api = new API({ cwd: root })
+  const config = buildConfig(api, configPath)
   const references = config.projectReferences
   if (references === undefined || references.length === 0) {
     throw new Error(`compile-referenced-projects: ${configPath} requires non-empty project references`)
   }
   if (config.errors.length > 0) {
-    throw new Error(config.errors
-      .map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
-      .join('\n'))
+    throw new Error(config.errors.map(diagnostic => diagnostic.text).join('\n'))
   }
   if (config.options.noEmit !== true) {
     throw new Error(`compile-referenced-projects: ${configPath} requires noEmit: true to exclude its aggregate program`)
