@@ -204,7 +204,13 @@ describe('projection state over Session data', () => {
     if (!(provider instanceof MemorySessionDataService)) throw new Error('the registry context mounts the Memory provider')
     const fromRow = provider.replayDecodedLog({
       header: buildSessionHeader(id('restored-row')), events: [turnStart(0), turnStart(1)], inheritedEventCount: SessionLogOffset(0), eventState: 'detached',
-    }, { checkpoint: { testRestore: { ver: 1, seq: SessionSeq(0), val: 10 } } })
+    }, {
+      checkpoint: {
+        // The writer may have registered a projection that the current process does not load.
+        unavailablePlugin: { ver: 1, seq: SessionSeq(0), val: 99 },
+        testRestore: { ver: 1, seq: SessionSeq(0), val: 10 },
+      },
+    })
     expect(ctx.sessionProjections.getProjections(fromRow.readonlyView(), ['testRestore']).values).toEqual({ testRestore: 11 })
   })
 

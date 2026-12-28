@@ -1,7 +1,8 @@
-import { globSync } from 'node:fs'
 import { defineConfig } from 'tsdown'
+import { bundleConcurrency } from './scripts/tsdown-concurrency.ts'
 import { decoratorPlugin } from './packages/typert/generator/lib/types/tsdown-plugin.js'
-import { workspacePackageGlobs } from './scripts/workspace-package-globs.ts'
+import { nativeDecorators } from './scripts/tsdown-decorators.ts'
+import { tsdownWorkspace } from './scripts/tsdown-selection.ts'
 
 function isBuildFaceClient(value: unknown): boolean {
   if (value === undefined || value === 'host') return false
@@ -20,9 +21,10 @@ function isBuildFaceClient(value: unknown): boolean {
  */
 export default defineConfig(({ env }) => {
   const client = isBuildFaceClient(env?.DSH_BUILD_FACE)
-  const packages = workspacePackageGlobs(globSync(['vendor/*/package.json', 'vendor/im/*/package.json', 'packages/*/*/package.json'], { cwd: import.meta.dirname }))
+  const decorators = nativeDecorators()
   return {
-    workspace: [...packages, 'apps/cli', ...client ? [] : ['apps/desktop-host']],
+    hooks: bundleConcurrency(),
+    workspace: tsdownWorkspace(import.meta.dirname, client, process.env.DSH_BUILD_DIRS),
     entry: client ? '' : ['lib/types/{index,startup}.js'],
     outDir: 'lib',
     format: ['esm'],
@@ -31,6 +33,6 @@ export default defineConfig(({ env }) => {
     fixedExtension: false,
     dts: false,
     clean: false,
-    plugins: client ? [] : [decoratorPlugin()],
+    plugins: client ? [] : [{ ...decoratorPlugin(decorators), buildEnd: decorators.close }],
   }
 })

@@ -1,0 +1,11 @@
+{
+  "seed": 1701,
+  "sources": [
+    "packages/core/agent-loop/src/inbox.ts"
+  ],
+  "tests": [
+    "packages/core/agent-loop/tests/inbox*.spec.ts",
+    "packages/core/agent-loop/tests/properties.spec.ts",
+    "packages/core/agent-loop/tests/oracles/inbox.oracle.spec.ts"
+  ]
+}

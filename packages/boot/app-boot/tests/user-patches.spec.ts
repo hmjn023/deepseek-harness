@@ -451,6 +451,8 @@ describe('profile reconciliation settlement', () => {
     let settled = false
     const operation = reconcileProfilePatches(ctx, [], NAME).then(() => { settled = true })
     await started.promise
+    // Let the loader settle all queued microtasks while disposal is still blocked.
+    await new Promise<void>(resolve => setImmediate(resolve))
     expect([...ctx.loader.entries()].some(entry => entry.options.id === 'held')).toBe(false)
     expect(settled).toBe(false)
     release.resolve(undefined)

@@ -1,24 +1,29 @@
 /**
  * Generate the repository's Typert artifacts without bundling.
  *
- * Writes every explicit contributor's `lib/typert.host.*` and `lib/typert.remote-client.*`
+ * Writes the selected contributors' `lib/typert.host.*` and `lib/typert.remote-client.*`
  * with the same generator and writer as the workspace-mode Typert bundler plugin. It reads
  * workspace packages only from source and rejects imports requiring compiled output, so metadata
  * generation precedes package compilation. The compiler owns TypeScript diagnostics;
  * Typert analysis and emission failures still fail this pass.
  *
- * Usage: `tsx scripts/generate-typert.ts`, from the repository root or any directory below it.
+ * Usage: `tsx scripts/generate-typert.ts [--package <name>]...`. Omit the filter for a full pass.
+ * DSH_TYPERT_BACKEND selects tsrs (default), tsgo, ts6, or ts6-stable for Host generation.
+ * Selection limits writes only. Declaration merges still use the full Host graph.
  * Exit status 0 means every artifact was written, 1 means generation failed, and 2 means the
  * command line was invalid.
  */
 
+import { realpathSync, rmSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { writeWorkspaceArtifacts } from '../packages/typert/generator/src/emit/artifact-files.ts'
 import { TypertAnalysisError } from '../packages/typert/generator/src/compiler/analyzer.ts'
 import { TypertEmitError } from '../packages/typert/generator/src/emit/emitter.ts'
-import { findWorkspaceRoot, WorkspaceTypertGenerator } from '../packages/typert/generator/src/workspace.ts'
+import { findWorkspaceRoot } from '../packages/typert/generator/src/workspace.ts'
 import type { WorkspaceEmitResult } from '../packages/typert/generator/src/workspace.ts'
-import { WORKSPACE_TYPERT_FACES } from './typert-faces.ts'
+import { HOST_ARTIFACT_FILES, typertContributors } from './typert-contributors.ts'
+import { analyzeTypert, typertBackend } from './typert-analysis.ts'
 
 /**
  * Stage at which one pass failed. `locate` and `generate` change no file; `write` leaves the
@@ -52,17 +57,14 @@ const STAGE_ACTIONS: Readonly<Record<TypertGenerationStage, string>> = {
   write: 'Fix the file-system error above, then rerun this command; until a run succeeds, lib/typert.* files may come from two generations.',
 }
 
-// Host package compilation owns TypeScript diagnostics, as it does for the
-// tsdown plugin; rejecting build outputs lets this pass run before package compilation.
-const GENERATION_OPTIONS = { checkDiagnostics: false, rejectBuildOutputs: true } as const
-
 /**
- * Generate and write every explicit contributor's Typert artifacts in the workspace containing `start`.
+ * Generate and write selected Typert artifacts in the workspace containing `start`.
  * @param start - directory inside the workspace; its nearest ancestor holding `tsconfig.host.json` and `packages/` is the root.
+ * @param packages - exact contributor names, including any whose artifacts need retiring. Omit for a full pass.
  * @returns the artifacts written, in write order.
  * @throws {TypertGenerationError} naming the failed stage, with the underlying failure as `cause`.
  */
-export function generateWorkspaceTypert(start: string): readonly WorkspaceEmitResult[] {
+export function generateWorkspaceTypert(start: string, packages?: readonly string[]): readonly WorkspaceEmitResult[] {
   let root: string
   try {
     root = findWorkspaceRoot(start)
@@ -70,13 +72,35 @@ export function generateWorkspaceTypert(start: string): readonly WorkspaceEmitRe
     throw new TypertGenerationError('locate', start, error)
   }
   let artifacts: WorkspaceEmitResult[]
+  const retired: string[] = []
   try {
-    artifacts = new WorkspaceTypertGenerator(root, GENERATION_OPTIONS).generateContributors(WORKSPACE_TYPERT_FACES)
+    const owners = typertContributors(root)
+    const active: string[] = []
+    for (const name of new Set(packages ?? owners.keys())) {
+      const owner = owners.get(name)
+      if (!owner) throw new TypertAnalysisError(`Unknown Typert contributor: ${name}`)
+      if (owner.publishes) {
+        active.push(name)
+      } else {
+        const output = join(owner.dir, 'lib')
+        // Do not follow a linked output directory when removing retired artifacts.
+        const local = join(realpathSync(root), relative(root, owner.dir), 'lib')
+        if (realpathSync(output) !== local) throw new TypertAnalysisError(`Cannot retire linked Typert outputs: ${output}`)
+        retired.push(output)
+      }
+    }
+    const backend = typertBackend(process.env.DSH_TYPERT_BACKEND)
+    artifacts = active.length === 0 ? [] : analyzeTypert(root, backend, active).artifacts
+    const generated = new Set(artifacts.map(artifact => artifact.package))
+    for (const name of active) {
+      if (!generated.has(name)) throw new TypertAnalysisError(`No Host Typert surface for ${name}`)
+    }
   } catch (error) {
     throw new TypertGenerationError('generate', root, error)
   }
   try {
     writeWorkspaceArtifacts(root, artifacts)
+    for (const output of retired) for (const file of HOST_ARTIFACT_FILES) rmSync(join(output, file), { force: true })
   } catch (error) {
     throw new TypertGenerationError('write', root, error)
   }
@@ -105,19 +129,24 @@ function indent(text: string): string {
 
 /**
  * Run the command line.
- * @param args - arguments after the script path; the command accepts none.
+ * @param args - zero or more `--package <name>` pairs.
  * @param cwd - working directory the workspace root is searched from.
  * @returns the process exit status.
  */
 export function main(args: readonly string[], cwd: string): number {
-  if (args.length > 0) {
-    console.error(`generate-typert: expected no arguments, got ${JSON.stringify(args)}; usage: tsx scripts/generate-typert.ts`)
-    return 2
+  const selected: string[] = []
+  for (let i = 0; i < args.length; i += 2) {
+    const name = args[i + 1]
+    if (args[i] !== '--package' || !name?.trim() || name.startsWith('-')) {
+      console.error('generate-typert: usage: tsx scripts/generate-typert.ts [--package <name>]...')
+      return 2
+    }
+    selected.push(name)
   }
   const started = performance.now()
   let artifacts: readonly WorkspaceEmitResult[]
   try {
-    artifacts = generateWorkspaceTypert(cwd)
+    artifacts = generateWorkspaceTypert(cwd, selected.length ? selected : undefined)
   } catch (error) {
     if (!(error instanceof TypertGenerationError)) throw error
     console.error(formatGenerationFailure(error))

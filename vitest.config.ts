@@ -6,7 +6,7 @@ import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { sourceRemotePlugin } from './scripts/vitest-source-remote.ts'
-import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
+import { unitTestGlobs, unitProjectExcludes, windowsUnsupportedPackages } from './scripts/vitest-unit-projects.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
 
@@ -22,80 +22,13 @@ const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-unc
 // lib/ never loads a second module-singleton copy.
 const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({ projects: ['./tsconfig.base.json'] })
 
-const windowsUnsupportedPackages = process.platform === 'win32'
-  ? [
-      // Bash-requiring suites (a real POSIX shell is unavailable on Windows).
-      // The pwsh-requiring suites (pwsh-local, tool-pwsh) deliberately stay
-      // INCLUDED: PowerShell ships with Windows, so they run natively here.
-      // This explicit list (not a 'packages/shell/*' glob) keeps
-      // packages/shell/shell — the Service Definition package — running on Windows.
-      'packages/shell/bash-local',
-      'packages/shell/bash-sandbox',
-      'packages/shell/tool-bash',
-      'packages/experimental/hook-protocol',
-      'packages/experimental/hooks-claude-code',
-      'packages/experimental/hooks-codex',
-      'packages/terminal/terminal-bash',
-      'packages/sandbox/sandbox-local',
-      // Registers nothing on Windows, whose process confinement ignores additional writable directories.
-      'packages/experimental/sandbox-policy-git',
-      // OpenSSH multiplexing and Unix-socket helper streams require POSIX endpoints.
-      'packages/ssh/*',
-      // Execution host fixtures exercise POSIX SSH commands and process-group cleanup.
-      'packages/experimental/exec-host',
-      'packages/experimental/exec-host-local',
-      'packages/experimental/exec-host-ssh-config',
-      'packages/experimental/exec-host-ssh',
-      // Composition tests start execution host daemons through the POSIX-tested execution host providers.
-      'packages/experimental/exec-host-policy',
-    ]
-  : []
-
-const windowsUnsupportedTests = process.platform === 'win32'
-  ? [
-      ...windowsUnsupportedPackages.map(path => path === 'packages/experimental/exec-host-ssh'
-        ? `${path}/tests/**/!(windows-launch|runtime-platform|node-runtime).spec.ts`
-        : `${path}/tests/**/*.spec.ts`),
-      'packages/subprocess/subprocess/tests/**/*.spec.ts',
-      'packages/subprocess/subprocess-local/tests/local.spec.ts',
-      'packages/subprocess/subprocess-local/tests/process-inspector.spec.ts',
-      'packages/subprocess/subprocess-local/tests/spawn.spec.ts',
-      'packages/subprocess/subprocess-local/tests/terminal.spec.ts',
-      // Oracle-diff suites: they compare the worker's POSIX path/url faces
-      // against the host Node's own answers, which are win32 semantics on
-      // Windows. The worker always speaks POSIX; the Linux lanes hold the diff.
-      'packages/experimental/webworker-runtime/tests/node/path-diff.spec.ts',
-      'packages/experimental/webworker-runtime/tests/node/shim-diff.spec.ts',
-      // The subprocess ladder over the worker's child_process face: its kill
-      // rung reaches the in-worker process table through `process.kill`,
-      // which the ladder's win32 branch replaces with taskkill-by-real-pid —
-      // undeliverable to a table pid. The worker host always reports 'linux',
-      // so the Linux lanes hold the ladder.
-      'packages/experimental/webworker-runtime/tests/node/child-process.spec.ts',
-      // Remote file and search functions run with POSIX paths, modes, and permission failures; the remote
-      // execution host daemons they target are POSIX-tested, and the Linux and macOS lanes hold these suites.
-      'packages/fs/fs-exec-host/tests/exec-host.spec.ts',
-      'packages/fs/tool-fs/tests/exec-host.spec.ts',
-      'packages/fs/tool-fs-search/tests/exec-host.spec.ts',
-    ]
-  : []
-
-// These suites compare against or assemble the Worker's fixed Linux platform.
-// Host-native Windows and macOS behavior is not their oracle.
-const nonLinuxWebWorkerTests = process.platform === 'linux'
-  ? []
-  : [
-      'packages/experimental/webworker-runtime/tests/node/fs-watch-stream.spec.ts',
-      'packages/experimental/webworker-runtime/tests/node/sandbox-stack.spec.ts',
-    ]
-
-const platformUnsupportedTests = [...windowsUnsupportedTests, ...nonLinuxWebWorkerTests]
+const unitExcludes = unitProjectExcludes()
 
 const windowsUnsupportedCoveragePackages = process.platform === 'win32'
   ? [...windowsUnsupportedPackages, 'packages/subprocess/*']
   : []
 
-// Sources whose remote execution-host branches only the POSIX-only remote suites (see windowsUnsupportedTests)
+// Sources whose remote execution-host branches only the POSIX-only remote suites (see unitProjectExcludes)
 // reach; the Linux and macOS coverage lanes keep them at 100%.
 const windowsUnsupportedCoverageFiles = process.platform === 'win32'
   ? [
@@ -162,29 +95,6 @@ const pwshCoverageExclusions = spawnSync(resolvePwshPath(), ['-NoLogo', '-NoProf
       'packages/shell/pwsh-local/src/index.ts',
       'packages/shell/pwsh-sandbox/src/**/*.ts',
     ]
-
-const testIncludes = [
-  'packages/*/*/tests/**/*.spec.{ts,tsx}',
-  // Vendor packages carry their own suites (conformance, goldens, decode
-  // fixtures). They are deliberately outside the coverage gate: coverage
-  // measures `packages/*/*/src`, so nothing here is instrumented or thresholded.
-  'vendor/*/tests/**/*.spec.{ts,tsx}',
-  'vendor/im/*/tests/**/*.spec.{ts,tsx}',
-  'apps/*/tests/**/*.spec.{ts,tsx}',
-  'scripts/**/*.spec.ts',
-  'website/tests/**/*.spec.ts',
-]
-
-// The instrumented coverage gate sets this env; the exempt heavy suites then
-// run beside it uninstrumented (membership contract in scripts/coverage-exempt.ts).
-// A set-but-not-'1' value is a misconfiguration, not a silent no-op.
-const coverageExemptRaw = process.env[COVERAGE_EXEMPT_ENV]
-if (coverageExemptRaw !== undefined && coverageExemptRaw !== '' && coverageExemptRaw !== '1') {
-  throw new Error(`vitest config: ${COVERAGE_EXEMPT_ENV} must be '1' or unset, got ${JSON.stringify(coverageExemptRaw)}.`)
-}
-const coverageExemptExcludes = coverageExemptRaw === '1'
-  ? coverageExemptHeavySuites.map(suite => suite.exclude)
-  : []
 
 const coveragePartitionRaw = process.env[COVERAGE_PARTITION_MODE_ENV]
 if (coveragePartitionRaw !== undefined && coveragePartitionRaw !== '' && coveragePartitionRaw !== '1') {
@@ -286,8 +196,8 @@ export default defineConfig({
       './scripts/test-proxy-environment.ts', './scripts/test-dom-environment.ts', './scripts/test-official-listing-guard.ts',
     ],
     // .tsx: client component specs (jsdom via per-file @vitest-environment pragma).
-    include: testIncludes,
-    exclude: platformUnsupportedTests,
+    include: unitTestGlobs,
+    exclude: unitExcludes,
     // One coverage invocation aggregates both projects. Every suite forks for
     // Node stability; process-bound suites stay separate for inventory control.
     projects: [
@@ -305,12 +215,8 @@ export default defineConfig({
           setupFiles: [
             './scripts/test-proxy-environment.ts', './scripts/test-dom-environment.ts', './scripts/test-official-listing-guard.ts',
           ],
-          include: testIncludes,
-          exclude: [
-            ...platformUnsupportedTests,
-            ...processBoundTests,
-            ...coverageExemptExcludes,
-          ],
+          include: unitTestGlobs,
+          exclude: [...unitExcludes, ...processBoundTests],
         },
       },
       {
@@ -326,10 +232,7 @@ export default defineConfig({
             './scripts/test-proxy-environment.ts', './scripts/test-dom-environment.ts', './scripts/test-official-listing-guard.ts',
           ],
           include: processBoundTests,
-          exclude: [
-            ...platformUnsupportedTests,
-            ...coverageExemptExcludes,
-          ],
+          exclude: unitExcludes,
         },
       },
     ],

@@ -69,7 +69,7 @@ describe('repository build CLI', () => {
 
   it.each([
     [{}, 'typescript6', 'tsrs'],
-    [{ CI: 'true' }, 'typescript6', 'typescript7'],
+    [{ CI: 'true' }, 'typescript6', 'tsrs'],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1', CI: 'true' }, 'typescript7', 'typescript6'],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1' }, 'typescript7', 'typescript6'],
     [{ DSH_TYPESCRIPT_COMPILER: 'typescript7' }, 'typescript6', 'typescript7'],
@@ -86,7 +86,8 @@ describe('repository build CLI', () => {
 
   it.each([
     [{}, 'tsrs', ''],
-    [{ CI: 'true' }, 'typescript7', ''],
+    [{ CI: 'true' }, 'tsrs', ''],
+    [{ CI: 'true', DSH_TYPESCRIPT_COMPILER: 'typescript7' }, 'typescript7', ''],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1' }, 'typescript6', ' (DSH_LEGACY_TYPESCRIPT_COMPILER=1)'],
     [{ DSH_LEGACY_TYPESCRIPT_COMPILER: '1', CI: 'true' }, 'typescript6', ' (DSH_LEGACY_TYPESCRIPT_COMPILER=1)'],
     [{ DSH_TYPESCRIPT_COMPILER: 'typescript6' }, 'typescript6', ''],

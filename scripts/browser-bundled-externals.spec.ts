@@ -147,9 +147,8 @@ describe('browser dependency discovery', () => {
   })
 
   it.each([
-    ['Rollup', false, false], ['Rollup', true, false], ['Rollup', true, true],
-    ['Rolldown', false, false], ['Rolldown', true, false], ['Rolldown', true, true],
-  ] as const)('follows shell aliases, CSS and lazy imports without writing output (%s, symlinked root: %s, retained alias: %s)', async (bundler, linked, preserveAlias) => {
+    [false, false], [true, false], [true, true],
+  ] as const)('follows shell aliases, CSS and lazy imports without writing output (symlinked root: %s, retained alias: %s)', async (linked, preserveAlias) => {
     const root = fixture()
     library(root, 'shell-lib')
     library(root, 'lazy-lib')
@@ -167,8 +166,7 @@ describe('browser dependency discovery', () => {
     ].join('\n'))
     const app = join(root, 'apps/web')
     write(root, 'apps/web/package.json', '{"name":"@fixture/web","type":"module","exports":{"./dist/*":"./dist/*"}}')
-    const owner = bundler === 'Rollup' ? resolve(repositoryRoot, 'apps/web/package.json')
-      : createRequire(resolve(repositoryRoot, 'package.json')).resolve('vitest/package.json')
+    const owner = resolve(repositoryRoot, 'apps/web/package.json')
     const viteDirectory = dirname(createRequire(owner).resolve('vite/package.json'))
     const viteLink = join(app, 'node_modules/vite')
     mkdirSync(dirname(viteLink), { recursive: true })
@@ -184,11 +182,10 @@ describe('browser dependency discovery', () => {
           plugins: [...productWebBundleIsolation(${JSON.stringify(root)}, ${JSON.stringify(app)}), {
             name: 'fixture-bundler-engine',
             generateBundle() {
-              const actual = typeof this.meta.rolldownVersion === 'string' ? 'Rolldown' : 'Rollup'
-              if (actual !== ${JSON.stringify(bundler)}) throw new Error('unexpected bundler: ' + actual)
+              if (typeof this.meta.rolldownVersion !== 'string') throw new Error('Expected a Rolldown build')
             },
           }],
-          build: { rollupOptions: { input: { index: ${JSON.stringify(join(app, 'index.html'))}, preview: "missing-preview.ts" } } }
+          build: { rolldownOptions: { input: { index: ${JSON.stringify(join(app, 'index.html'))}, preview: "missing-preview.ts" } } }
         }
       }
     `)

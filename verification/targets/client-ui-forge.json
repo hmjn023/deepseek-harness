@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "packages/experimental/client-ui-forge/src/**/*.{ts,tsx}"
+  ],
+  "tests": [
+    "packages/experimental/client-ui-forge/tests/**/*.spec.{ts,tsx}"
+  ]
+}

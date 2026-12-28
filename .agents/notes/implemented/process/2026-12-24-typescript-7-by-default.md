@@ -10,7 +10,7 @@ The [compiler selection](2026-11-28-typescript-7-native-compiler.md) kept TypeSc
 
 ## Decision
 
-Without configuration a CI machine (`CI=true`) compiles with the official TypeScript 7 compiler and any other machine with tsrs. Their output is identical.
+Local and CI builds default to tsrs. It uses less memory than the official TypeScript 7 compiler and produces the same output. Set `DSH_TYPESCRIPT_COMPILER=typescript7` to run the official compiler.
 
 `DSH_LEGACY_TYPESCRIPT_COMPILER=1` selects TypeScript 6 on any machine and replaces the experimental switch. Every workflow passes the repository variable of the same name, so setting it returns all of CI to TypeScript 6 without a commit. The second type check of a pull request takes the other TypeScript major from the implementation table and therefore uses TypeScript 6.
 
@@ -24,4 +24,4 @@ With the official compiler, the Host aggregate check needs more memory than a st
 
 ## Consequences
 
-The text of released `lib/types` files changes; diagnostics and file names do not. A machine that builds without `CI=true` compiles with tsrs. On a mount that delivers no file events, `dev:web` needs the legacy switch to keep updating `lib/types`.
+The text of released `lib/types` files changes; diagnostics and file names do not. On a mount that delivers no file events, `dev:web` needs the legacy switch to keep updating `lib/types`.

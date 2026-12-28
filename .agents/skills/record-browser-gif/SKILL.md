@@ -136,8 +136,8 @@ The demonstrated pull request is normally the publication target. A tooling pull
 Immediately before attaching, re-read the demonstrated pull request's live head — for a new demonstrated pull request, the pushed branch tip — and compare it with the commit recorded next to the GIF. Stop and re-record when it moved. Then attach:
 
 ```sh
-gh pr create --body-file <body.md> --attach <path/to/demo.gif>     # new pull request
-gh pr edit <pr> --body-file <body.md> --attach <path/to/demo.gif>  # existing pull request
+gh pr create --repo hmjn023/deepseek-harness --body-file <body.md> --attach <path/to/demo.gif>     # new pull request
+gh pr edit <pr> --repo hmjn023/deepseek-harness --body-file <body.md> --attach <path/to/demo.gif>  # existing pull request
 ```
 
 `--attach` is repeatable but refuses the same file twice. Publish split parts in one `gh pr create` or `gh pr edit` with one `--attach` per part, so a single pair of live-head checks covers every part. A GIF the body does not reference is appended at the end, where alt text set on the flag (`--attach '<path>#<alt text>'`) applies; a rewritten reference keeps the body's alt text. After attaching, re-read the demonstrated live head and require it to remain at that recorded commit. Re-read the live body and confirm the reference now points at the uploaded URL, render the body through GitHub's Markdown API and confirm the expected `<img>`, and fetch the uploaded URL once to confirm `200` and `image/gif`.

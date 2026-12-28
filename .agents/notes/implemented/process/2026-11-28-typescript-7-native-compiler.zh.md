@@ -20,7 +20,7 @@ TypeScript 7 原生编译器同时解决这两个问题，但它的包里没有 
 |---|---|---|
 | 1 | `DSH_TYPESCRIPT_COMPILER` 已设置且不为空 | 它指定的实现；名字不在下面那张表里时报错 |
 | 2 | `DSH_LEGACY_TYPESCRIPT_COMPILER` 为 `1` | 每台机器都用 `typescript6` |
-| 3 | 两者都没有 | CI 机器（`CI=true`）用 `typescript7`，其他机器用 `tsrs` |
+| 3 | 两者都没有 | 本地和 CI 都用 `tsrs` |
 
 规则 2 和规则 3 使用哪些编译器以及理由，由[默认使用 TypeScript 7](2026-12-24-typescript-7-by-default.zh.md)负责。`DSH_LEGACY_TYPESCRIPT_COMPILER` 沿用仓库里布尔变量的约定：未设置或为空是关，`1` 是开，其他取值报错，规则 1 适用时也是如此。GitHub Actions 的每个 job 都带 `CI=true`，自托管 runner 也一样。这些规则只在 `DSH_TYPESCRIPT_COMPILER` 没有指定编译器时替它选一个值：解析编译器的那条命令把结果写进这个变量，决策之后没有任何代码再读取开关。
 
@@ -36,7 +36,7 @@ TypeScript 7 原生编译器同时解决这两个问题，但它的包里没有 
 
 **用另一个 TypeScript 大版本做交叉检查。** 一次构建只用一个 TypeScript 大版本，而两个大版本各自会报出对方不报的诊断。表的最后一列为每个实现写明另一个大版本的官方编译器。`pnpm run typecheck:cross-check` 先解析出这台机器上构建所用的编译器，再用这一列里的编译器做类型检查，步骤与 `typecheck` 相同；这个选项是显式的，只对类型检查这个作用域有效，除此之外不增加任何对编译器名字或 `CI` 的判断。PR 工作流在必需的 job `node-24-typecheck-cross-check` 中运行这条命令。该 job 在 `node-24-build` 通过之后开始，并在干净的检出上编译，因为另一个大版本不接受构建产物里的增量状态。出于同样的原因，在开发机上这条命令会编译每个 project，它之后的那次构建也是如此。这个 job 的步骤逐个运行，这样编译器就不会读到另一个 face 正在重写的共用声明文件。这个 job 里不写任何编译器的名字：在 runner 上构建所用的编译器决定由哪个编译器来检查。
 
-**一个仓库变量切换全部工作流。** 每个工作流文件都把仓库变量 `DSH_LEGACY_TYPESCRIPT_COMPILER` 作为 legacy 开关传给自己的 job，没有任何 job 另设这个开关或写编译器的名字，所以 CI 整体更换编译器。变量未设置时，每个工作流都用官方 TypeScript 7 编译器编译，包括 Windows、`master` 和发布的工作流，交叉检查的 job 用 TypeScript 6 检查。设为 `1` 时，每个工作流都用 TypeScript 6 编译，交叉检查的 job 用官方 TypeScript 7 编译器检查。这两种状态都不需要修改工作流。每个文件都带这一行，不论它的 job 是否编译：这样不需要判断哪些工作流会编译，可复用工作流也不会继承调用方的环境变量。[ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) 会拒绝没有这一行的工作流文件，也会拒绝另设这个开关或写了编译器名字的 job；确实要用某个特定实现编译的 job，在同一个改动里修改这条断言。
+**一个仓库变量切换全部工作流。** 每个工作流文件都把仓库变量 `DSH_LEGACY_TYPESCRIPT_COMPILER` 作为 legacy 开关传给自己的 job，没有任何 job 另设这个开关或写编译器的名字，所以 CI 整体更换编译器。变量未设置时，每个工作流都用 tsrs 编译，包括 Windows、`master` 和发布的工作流，交叉检查的 job 用 TypeScript 6 检查。设为 `1` 时，每个工作流都用 TypeScript 6 编译，交叉检查的 job 用官方 TypeScript 7 编译器检查。这两种状态都不需要修改工作流。每个文件都带这一行，不论它的 job 是否编译：这样不需要判断哪些工作流会编译，可复用工作流也不会继承调用方的环境变量。[ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) 会拒绝没有这一行的工作流文件，也会拒绝另设这个开关或写了编译器名字的 job；确实要用某个特定实现编译的 job，在同一个改动里修改这条断言。
 
 这个入口是必需的，而不只是为了方便。`typescript` 与别名包都声明了 `tsc` 命令。pnpm 先按 manifest 中的包名、再按版本处理这个冲突，所以根目录的 `node_modules/.bin/tsc` 是 7.x 的启动器，而自己声明了 `typescript` 的工作区包保留 6.x 的启动器。于是同一条 `tsc -b`，写在根脚本里用 TypeScript 7 编译，写在 `apps/desktop` 或 `native/system` 的脚本里用 TypeScript 6 编译，并且不报任何错误。[verify-typescript-compiler.ts](../../../../scripts/verify-typescript-compiler.ts) 是 `pnpm run hygiene` 的一个检查项，它拒绝工作区包脚本、CI 与钩子的命令块、shell 脚本和源码字面量中绕过入口的编译器调用。唯一列出的例外是 Wine 门禁按路径启动的 TypeScript 6 启动器。在命令文本里，它还拒绝指向入口模块的路径：这个模块不是命令，被当作命令运行时会报错退出。`typescript` 不再是 6.x、`typescript7` 或 `tsrs` 与各自的精确版本不一致，或者已安装的 tsrs 在 `tsrs.typescriptVersion` 中声明的不是已安装的 `typescript7` 版本时，它同样失败。已安装的 Oxlint 达到 1.92.0 时它也会失败：从这个版本起，只要安装了 tsrs，Oxlint 就用它的 `tsrs-lint` 命令取代 oxlint-tsgolint 作为类型感知规则的后端，这会在没有任何决定的情况下把 CI 的 lint 换到 tsrs 上。
 
@@ -71,7 +71,7 @@ TypeScript 7 原生编译器同时解决这两个问题，但它的包里没有 
 
 **只把开关传给 PR 工作流。** 不采用。这样 PR 用一个编译器检查，而 `master` 和发布用另一个编译器构建。CI 要一起更换编译器，发布构建也在内。
 
-**禁止在 CI 机器上使用 tsrs。** 不采用。CI 机器的默认值是官方编译器，所以只有在 job 的配置里用 `DSH_TYPESCRIPT_COMPILER` 指定了 tsrs，CI 才会用 tsrs 编译，而那是一处明确的、经过评审的改动。禁止它要再加一条按环境的规则和一条报错路径，防的却是一个有意做出的选择。
+**禁止在 CI 机器上使用 tsrs。** 不采用。CI 和本地构建使用同一个编译器。更新锁定版本时，一致性检查会将它的诊断和产物与官方编译器的进行比较。
 
 **按场景或按 client build profile 设规则。** 不采用。这种做法另设一张场景表，分 CI、production 和 development，每个场景各有默认值、允许的集合和变量，并用官方 client build profile 识别 production。分类会越分越多；profile 决定的是 client 构建的公开取值，不表示构建是否用于发布；各个步骤还得重新识别自己的场景，环境信息于是进入执行层的分支。剩下的唯一一条按环境的规则是那一对默认编译器，只在一处。
 

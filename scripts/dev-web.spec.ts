@@ -271,6 +271,7 @@ export default defineConfig({
     const bundlePath = join(root, 'lib/client.js')
     await writeFile(sourcePath, 'export const version = "watch-v1"\n')
     bundles = await watchClientPlugins(root, ['.'], 50)
+    expect(bundles[0]?.config.report).toBe(false)
     expect(await readFile(bundlePath, 'utf8')).toContain('watch-v1')
     expect(await readFile(join(root, 'hook-complete'), 'utf8')).toBe('ready')
 

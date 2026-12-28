@@ -73,7 +73,7 @@ export default defineConfig([
           },
         }],
         root: fileURLToPath(new URL('.', import.meta.url)),
-        esbuild: { jsx: 'automatic' },
+        oxc: { jsx: { runtime: 'automatic' } },
         define: { 'process.env.NODE_ENV': JSON.stringify('production') },
         build: {
           outDir: 'lib/welcome',

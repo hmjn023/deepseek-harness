@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "packages/llm/llm/src/**/*.{ts,tsx}"
+  ],
+  "tests": [
+    "packages/llm/llm/tests/**/*.spec.{ts,tsx}"
+  ]
+}

@@ -112,7 +112,7 @@ describe('CI workflow', () => {
     }
     const publisherLanes = publisherStrategy.matrix.os.length
     expect(publisherStrategy['max-parallel']).toBe(publisherLanes)
-    expect(publisherStrategy.matrix.os).toEqual(['linux', 'macos'])
+    expect(publisherStrategy.matrix.os).toEqual(['linux'])
     expect(workflowJob(ciWindows, 'windows-build').needs).toBeUndefined()
     expect(workflowJob(ciWindows, 'windows-publisher').defaults).toEqual({ run: { shell: 'pwsh' } })
     // Python reports its own required verdict, so neither its jobs nor a
@@ -125,7 +125,7 @@ describe('CI workflow', () => {
     expect(pythonSdk).not.toHaveProperty('uses')
     expect(runtime.needs).toBe('python-sdk')
     expect(runtime.strategy).toBeUndefined()
-    expect(evaluateRunsOn(runtime.with.targets, { github: { event_name: 'pull_request' } })).toBe('node24-linux-x64,node24-win-x64')
+    expect(evaluateRunsOn(runtime.with.targets, { github: { event_name: 'pull_request' } })).toBe('node24-linux-x64')
     expect(runtime.uses).toBe('./.github/workflows/build-exe-for-python-sdk.yml')
     const windowsJobs = Object.entries(ciWindows.jobs)
       .filter(([name]) => !['windows-checks-passed', 'windows-publisher', 'windows-coverage', 'windows-coverage-report'].includes(name))
@@ -930,22 +930,20 @@ describe('CI workflow', () => {
     expect(observational?.env).toMatchObject({ DSH_GATE_FAIL_FAST: '' })
   })
 
-  it('runs the darwin unit parity inventory at the coverage lanes\' test budget', () => {
-    const coverage = workflowJob(loadWorkflow('.github/workflows/ci.yml'), 'node-24-coverage')
-    if (!isRecord(coverage.env) || typeof coverage.env.DSH_COVERAGE_TEST_TIMEOUT_MS !== 'string') {
-      throw new TypeError('node-24-coverage must grant DSH_COVERAGE_TEST_TIMEOUT_MS')
-    }
-    const unitDarwin = workflowJob(loadWorkflow('.github/workflows/sandbox.yml'), 'unit-darwin')
-    if (!Array.isArray(unitDarwin.steps)) throw new TypeError('unit-darwin job must define steps')
-    const unit = unitDarwin.steps.filter(isRecord).find(step => step.name === 'Unit tests (darwin parity)')
-    // The whole unit inventory on a shared macos-latest runner pays the same
-    // scheduling delay the coverage lanes absorb; the ci-unit aggregate is the
-    // `pnpm run test` path that consumes the variable, and the value is the
-    // coverage lane's so the two budget classes cannot drift apart.
-    expect(unit).toMatchObject({
-      run: 'pnpm run check:ci:unit',
-      env: { DSH_COVERAGE_TEST_TIMEOUT_MS: coverage.env.DSH_COVERAGE_TEST_TIMEOUT_MS },
+  it('limits automatic sandbox and native checks to Linux on the fork', () => {
+    const sandbox = loadWorkflow('.github/workflows/sandbox.yml')
+    expect(Object.keys(sandbox.jobs as object)).toEqual(['sandbox-e2e'])
+    expect(workflowJob(sandbox, 'sandbox-e2e').strategy).toMatchObject({
+      matrix: { include: [
+        { os: 'ubuntu-latest', runner: 'bwrap' },
+        { os: 'ubuntu-24.04', runner: 'landlock' },
+        { os: 'ubuntu-24.04-arm', runner: 'landlock' },
+      ] },
     })
+    expect(loadWorkflow('.github/workflows/ci-windows.yml').on).toEqual({ workflow_call: null })
+    const matrix = workflowJob(loadWorkflow('.github/workflows/node-addon-system.yml'), 'matrix')
+    if (!Array.isArray(matrix.steps)) throw new TypeError('Native matrix job must define steps')
+    expect(matrix.steps.filter(isRecord).find(step => step.id === 'matrix')?.run).toContain('startswith("linux-")')
   })
 
   it('gates standalone keyless blacksmith jobs and benchmark tiers on the failover variables', () => {
@@ -1121,7 +1119,7 @@ describe('CI workflow', () => {
     expect(selection).toBeLessThan(wineGates.indexOf('scripts/compile-referenced-projects.ts host'))
   })
 
-  it('runs only Wine for its manual suite and retains master-push scheduling', () => {
+  it('runs Wine only for its manual suite', () => {
     const master = loadWorkflow('.github/workflows/ci-master.yml')
     if (!isRecord(master.on) || !isRecord(master.on.workflow_dispatch)
       || !isRecord(master.on.workflow_dispatch.inputs) || !isRecord(master.on.workflow_dispatch.inputs.suite)
@@ -1132,7 +1130,7 @@ describe('CI workflow', () => {
     const wine = workflowJob(master, 'windows')
     if (typeof wine.if !== 'string') throw new TypeError('Wine must define a trigger condition')
     for (const [event, ref, suite, expected] of [
-      ['push', 'refs/heads/master', '', true],
+      ['push', 'refs/heads/master', '', false],
       ['push', 'refs/heads/topic', '', false],
       ['pull_request', 'refs/pull/42/merge', 'wine', false],
       ['workflow_dispatch', 'refs/heads/topic', 'wine', true],
@@ -1152,7 +1150,7 @@ describe('CI workflow', () => {
     expect(enabled).toEqual(['windows'])
   })
 
-  it('reuses the three PR workflows only for master pushes alongside Wine', () => {
+  it('runs only Linux and Python automatically on master', () => {
     const workflow = loadWorkflow('.github/workflows/ci-master.yml')
     expect(workflow.on).toMatchObject({ push: { branches: ['master'] } })
     if (!isRecord(workflow.jobs)) throw new TypeError('CI master must define jobs')
@@ -1161,7 +1159,7 @@ describe('CI workflow', () => {
       if (typeof job.if !== 'string') return job.if !== false
       return runInNewContext(job.if, { github: { event_name: 'push', ref: 'refs/heads/master' }, inputs: {} }, { timeout: 1000 }) === true
     })
-    expect(active.map(([id]) => id).sort()).toEqual(['linux', 'native-windows', 'python', 'windows'])
+    expect(active.map(([id]) => id).sort()).toEqual(['linux', 'python'])
     expect(workflowJob(workflow, 'python')).toEqual({
       if: "github.event_name == 'push' && github.ref == 'refs/heads/master'",
       uses: './.github/workflows/ci-python.yml',
@@ -1170,7 +1168,6 @@ describe('CI workflow', () => {
     const linux = loadWorkflow('.github/workflows/ci.yml')
     for (const [id, file] of [
       ['linux', 'ci.yml'],
-      ['native-windows', 'ci-windows.yml'],
       ['python', 'ci-python.yml'],
     ] as const) {
       if (id !== 'python') {
@@ -1180,10 +1177,13 @@ describe('CI workflow', () => {
         })
       }
       const child = loadWorkflow('.github/workflows/' + file)
-      if (file === 'ci-python.yml') {
-        expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'workflow_call'])
+      if (file === 'ci.yml') {
+        expect(child.on).toEqual({ workflow_call: null })
       } else {
-        expect(child.on).toEqual({ pull_request: null, workflow_call: null })
+        expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'workflow_call'])
+        const scope = workflowEvent(child, 'pull_request')
+        expect(scope.paths).toContain('.github/workflows/' + file)
+        expect(scope.paths).toContain('python/**')
       }
       expect(child.permissions).toEqual({ contents: 'read' })
       expect(child.env).toEqual(linux.env)
@@ -1217,10 +1217,10 @@ describe('CI workflow', () => {
     }
   })
 
-  it('runs full standby inventories only on the twice-daily schedule without joining the push concurrency group', () => {
+  it('runs full standby inventories only on manual dispatch without joining the push concurrency group', () => {
     const standby = loadWorkflow('.github/workflows/ci-standby.yml')
     expect(standby.on).toEqual({
-      schedule: [{ cron: '0 7,19 * * *' }],
+      workflow_dispatch: null,
     })
     expect(standby.permissions).toEqual({ contents: 'read' })
     expect(standby.concurrency).toEqual({ group: 'ci-standby-${{ github.ref }}', 'cancel-in-progress': false })
@@ -1304,9 +1304,9 @@ describe('CI workflow', () => {
     })
     if (!isRecord(pythonRuntime.with)) throw new TypeError('CI Python runtime job must define inputs')
     expect(evaluateRunsOn(pythonRuntime.with.targets, { github: { event_name: 'pull_request' } }))
-      .toBe('node24-linux-x64,node24-win-x64')
+      .toBe('node24-linux-x64')
     expect(evaluateRunsOn(pythonRuntime.with.targets, { github: { event_name: 'push', ref: 'refs/heads/master' } }))
-      .toBe('node24-linux-x64,node24-linux-arm64,node24-macos-arm64,node24-macos-x64,node24-win-x64')
+      .toBe('node24-linux-x64,node24-linux-arm64')
     expect(aggregate.needs).toEqual(['python-sdk', 'python-runtime'])
     expect(aggregate.if).toBe(
       "${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}",
@@ -2028,7 +2028,7 @@ describe('Weighted approval workflow', () => {
       DSH_APPROVAL_APP_PRIVATE_KEY: '${{ secrets.DSH_APPROVAL_APP_PRIVATE_KEY }}',
     })
     expect(recordJob).toMatchObject({
-      if: "github.event.pull_request.state == 'open'",
+      if: "github.repository == 'deepseek-harness/deepseek-harness' && github.event.pull_request.state == 'open'",
       name: 'record weighted approval review event',
       'runs-on': 'ubuntu-latest',
       'timeout-minutes': 2,

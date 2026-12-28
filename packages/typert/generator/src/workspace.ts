@@ -6,12 +6,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TypertAnalysisError, WorkspaceAnalyzer, WorkspaceCaches } from './compiler/analyzer.ts'
+import type { HostCompiler } from './compiler/runtime.ts'
 import type { DiscoveredTypertPackage } from './compiler/analyzer.ts'
 import type { SourceProjection, SourceSnapshot } from './source/analysis.ts'
 import type { SourceItem } from './source/model.ts'
 import { FaceModelEmitter } from './emit/emitter.ts'
 import type { ModelEmitResult } from './emit/emitter.ts'
-import type { FaceModel, InvocationModel, TypertFace } from './model/model.ts'
+import type { FaceModel, InvocationModel, TypertFace, WorkspaceModel } from './model/model.ts'
 
 /** One Host invocation and the declarations that implement or expose it in this workspace. */
 export interface SourceRemote {
@@ -121,6 +122,8 @@ export interface WorkspaceEmitResult extends ModelEmitResult {
 
 /** Behavior switches for one {@link WorkspaceTypertGenerator}. */
 export interface WorkspaceTypertGeneratorOptions {
+  /** Borrowed compiler, valid for the lifetime of this generator. */
+  readonly nativeHost?: HostCompiler
   /**
    * Check syntax and types before extraction (default true). Model extraction checks each package project;
    * source analysis checks the selected files in each face with its current virtual declarations.
@@ -134,12 +137,14 @@ export interface WorkspaceTypertGeneratorOptions {
    * `WorkspaceAnalyzerOptions.rejectBuildOutputs`.
    */
   readonly rejectBuildOutputs?: boolean
+  /** Enable deterministic TS6 type enumeration for parity experiments. */
+  readonly stableTypeOrdering?: boolean
 }
 
 /** Discover, analyze, and emit package reflection from independent faces. */
 export class WorkspaceTypertGenerator {
   /** Parsed-config and program-host state shared by every analyzer this generator creates. */
-  private readonly caches = new WorkspaceCaches()
+  private readonly caches: WorkspaceCaches
 
   /**
    * Bind generation to one workspace root.
@@ -149,7 +154,9 @@ export class WorkspaceTypertGenerator {
   constructor(
     private readonly root: string,
     private readonly options: WorkspaceTypertGeneratorOptions = {},
-  ) {}
+  ) {
+    this.caches = new WorkspaceCaches(options.nativeHost)
+  }
 
   /**
    * Find public package faces that contribute Cordis services/events or
@@ -172,6 +179,19 @@ export class WorkspaceTypertGenerator {
    * @returns one artifact per package face.
    */
   generate(packages?: readonly string[], faces?: readonly TypertFace[]): WorkspaceEmitResult[] {
+    return this.generateWithModel(packages, faces).artifacts
+  }
+
+  /**
+   * Keep the compiler-independent model for differential verification of a generator pass.
+   * @param packages - exact names to emit, or all discovered packages.
+   * @param faces - independent programs to analyze.
+   * @returns the face-wide model and selected artifacts.
+   */
+  generateWithModel(
+    packages?: readonly string[],
+    faces?: readonly TypertFace[],
+  ): { model: WorkspaceModel; artifacts: WorkspaceEmitResult[] } {
     const contributors = this.discover(faces).map(candidate => candidate.package)
     const selected = new Set(packages ?? contributors)
     const workspace = this.analyzer(contributors, faces).analyze()
@@ -188,7 +208,7 @@ export class WorkspaceTypertGenerator {
         artifacts.push(artifact)
       }
     }
-    return artifacts
+    return { model: workspace, artifacts }
   }
 
   /**
@@ -231,6 +251,7 @@ export class WorkspaceTypertGenerator {
       ...(packages === undefined ? {} : { packages }),
       ...(faces === undefined ? {} : { faces }),
       ...(this.options.checkDiagnostics === undefined ? {} : { checkDiagnostics: this.options.checkDiagnostics }),
+      ...(this.options.stableTypeOrdering && { stableTypeOrdering: true }),
       ...(this.options.rejectBuildOutputs === undefined ? {} : { rejectBuildOutputs: this.options.rejectBuildOutputs }),
     })
   }

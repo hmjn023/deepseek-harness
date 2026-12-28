@@ -19,8 +19,8 @@
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { globSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { globSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { load as loadYaml } from 'js-yaml'
 import { referencedProjectsArgs, runPnpmCommand } from './compile-referenced-projects.ts'
@@ -158,10 +158,19 @@ function stepArguments(root: string): Record<ParityStep, string[]> {
 export function outputDigests(root: string): Map<string, string> {
   const workspace = loadYaml(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8')) as { packages?: unknown }
   if (!Array.isArray(workspace.packages)) throw new Error('verify-compiler-parity: pnpm-workspace.yaml lists no packages')
-  const files = globSync(workspace.packages.map(pattern => `${String(pattern)}/lib/**`), { cwd: root })
-    .map(file => file.replaceAll('\\', '/'))
-    .filter(file => !file.endsWith('.tsbuildinfo') && statSync(join(root, file)).isFile())
-    .sort()
+  const files: string[] = []
+  // Expand workspace roots once. Directory entries carry the file type, avoiding
+  // a recursive glob and a second stat for every artifact on each build.
+  for (const dir of globSync(workspace.packages.map(pattern => `${String(pattern)}/lib`), { cwd: root })) {
+    for (const entry of readdirSync(join(root, dir), { recursive: true, withFileTypes: true })) {
+      if (entry.name.endsWith('.tsbuildinfo') || entry.isDirectory()) continue
+      const path = join(entry.parentPath, entry.name)
+      if (entry.isFile() || (entry.isSymbolicLink() && statSync(path).isFile())) {
+        files.push(relative(root, path).replaceAll('\\', '/'))
+      }
+    }
+  }
+  files.sort()
   if (files.length === 0) throw new Error('verify-compiler-parity: the build left no output file to compare')
   return new Map(files.map(file => [file, createHash('sha256').update(readFileSync(join(root, file))).digest('hex')]))
 }

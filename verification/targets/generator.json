@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "packages/typert/generator/src/**/*.{ts,tsx}"
+  ],
+  "tests": [
+    "packages/typert/generator/tests/**/*.spec.{ts,tsx}"
+  ]
+}

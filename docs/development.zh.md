@@ -75,7 +75,7 @@ pnpm run typecheck
 
 1. `DSH_TYPESCRIPT_COMPILER` 指定编译器，在任何机器上都有效。取值不是这三个名字时，命令在任何步骤开始之前就报错。
 2. `DSH_LEGACY_TYPESCRIPT_COMPILER=1` 是 legacy 开关：任何机器都用 `typescript6`。未设置或为空表示关闭；其他取值同样在任何步骤开始之前报错，第一个变量已经指定编译器时也不例外。
-3. 两个变量都没有设置时，CI 机器（`CI=true`）用 `typescript7` 编译，其他机器用 `tsrs`。
+3. 两个变量都没有设置时，本地和 CI 都用 `tsrs` 编译。设置 `DSH_TYPESCRIPT_COMPILER=typescript7` 即可使用官方 TypeScript 7 编译器。
 
 这项选择对每条会编译的命令生效，包括 `typecheck`、`build`、`dev:web`、pre-push 钩子和包脚本。有两个门禁始终用 `typescript6` 编译：`verify-node-next-types` 和 `pnpm run check:windows-wine`。门禁、Typert、测试和编辑器导入的编译器 API 不受影响，它始终来自 `typescript` 依赖，即 TypeScript 6。在 CI 中，仓库变量 `DSH_LEGACY_TYPESCRIPT_COMPILER` 就是 legacy 开关，所有工作流一起切换。决定、机制和测量数据见[编译器 Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.zh.md)。
 
@@ -135,6 +135,8 @@ PR 产物 builder 运行 `build:artifacts`；必需的 Linux 与 Windows 普通�
 
 两次 tsdown 都匹配 `vendor/*`、`vendor/im/*`、`packages/*/*` 与 `apps/cli`，Host 阶段另外匹配 `apps/desktop-host`；两者都不扫描构建产物来发现 Client 包，也不维护 Host/Client 包过滤表。包内 tsdown 配置根据 `DSH_BUILD_FACE` 决定当前阶段的入口：普通 Client 插件在 Client 阶段同时生成 Node loader 与 browser bundle；拆分的 Host/Client 包向 `clientBundle(...)` 传入 `hostPhase: true`，在 Host 阶段提前生成 Host 入口，再在 Client 阶段只生成 browser bundle。tsdown 只消费 `lib/types` 中由前置 tsc 发射的 JavaScript。tsdown 并发构建匹配到的 workspace 成员；`apps/desktop` 的主进程 bundle 需要从工作区 devDependencies 的 `lib/` 产物内联这些包，因此在 Host 阶段之后单独一步打 bundle（[Desktop README](../apps/desktop/README.zh.md#bundled-workspace-dependencies)）。
 
+模块扩充提供的类型发生变化时，增量构建必须重新生成契约。使用方即使没有导入提供类型的包，也能通过合并后的接口使用这些类型。[构建规划器](../scripts/incremental-build.ts) 无法排除这类变化时会回退到全量生成。
+
 Typert 通过 `tsconfig.host.json` 分析 Host 类型，在包编译之前生成 Host 反射和 Host-for-Client Remote 声明。仅源码的 [`generate-typert.ts`](../scripts/generate-typert.ts) 阶段拒绝依赖构建产物的工作区导入，包括经由依赖回到生成声明的元数据依赖。Host tsdown 转换源码装饰器，但不重复生成元数据；Client tsdown 同样使用已有元数据。`pnpm run typecheck` 生成元数据，按 reference 顺序编译 Host 与 Client 包，并在每个 aggregate 的包编译完成后以 `tsc -b` 检查它。该命令跳过 native addon、bundle、Web 和 client build record。`lint`、`lint:fix` 与 `doc-typecheck` 通过 `compile-referenced-projects.ts host-contracts` 准备元数据与 Host 包声明；生成失败时不启动依赖它的编译。这些仅生成声明的命令不更新运行时 bundle；启动或测试构建产物之前应运行 `build:artifacts`。 文档围栏用 `ts` 表示 Host API，用 `ts client` 表示 Client API；检查器使用各自的聚合选项与包引用分别编译两侧。
 
 默认情况下，`pnpm run build` 与 `build:artifacts` 会内联根包版本、七位源码 commit，并在 Git 报告本地变化时内联 dirty 标记。除非指定了具名构建配置，否则还会继承调用方提供的其他 `DSH_CLIENT_*` 值。`pnpm run build:official` 选择 `official` 配置，省略本地 dirty 标记。每次产物构建成功后都会写入一份由 Git 忽略的记录，把精确公开值与 Vite 输出及动态 client bundle 绑定。发布打包和已构建 Web 测试会拒绝缺少记录或被后续局部构建改动的产物。
@@ -191,17 +193,17 @@ pi-ai 检查会在内存中重新生成预期元数据。数据过期时，检�
 
 ### CI 门禁
 
-keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若干宽粒度 lane，并在受支持的 Node 版本上运行一组较小的兼容性检查。产物消费方在各自 lane 内等待一次 build。覆盖率分区复用按平台和运行器池隔离的文件耗时，在配置的 worker 上限内均衡工作量。在拉取请求上，[CI Windows](../.github/workflows/ci-windows.yml) 和 [CI Python](../.github/workflows/ci-python.yml) 是独立的工作流，你可以分别重新运行。必需 benchmark 在标准 GitHub 托管 Linux 上独立运行；[benchmark 运行器说明](../benchmarks/AGENTS.md)拥有路由及 job 超时。单独的真实 API 工作流按其配置的 worker 上限运行 `pnpm run test:e2e`。当前门禁和 job 清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 和工作流文件为准。
+本 fork 的自动 CI 只使用 Linux。[Fork PR](../.github/workflows/fork-pr.yml) 根据拉取请求的基准提交选择受影响的单元测试和 Web 测试。它将 `TMPDIR` 设为运行器的临时目录，使测试工作区与 Bubblewrap 的可写挂载点 `/tmp` 分离。[CI Python](../.github/workflows/ci-python.yml) 和打包演练按变更路径触发。
 
-每次推送到 master 时，[CI master](../.github/workflows/ci-master.yml) 都会运行 Wine，并调用与拉取请求相同的 Linux、Windows 和 Python 工作流。[Python 运行时 CI](../.github/workflows/build-exe-for-python-sdk.yml) 在拉取请求上只检查 Linux x64 和 Windows x64，使用 `build:artifacts` 构建。推送到 master 时，这两个目标采用相同的构建方式，其余三个目标（Linux ARM64 和两种 macOS 架构）执行完整构建。
+推送到 master 时，[CI master](../.github/workflows/ci-master.yml) 调用 Linux 和 Python 工作流。[Python 运行时 CI](../.github/workflows/build-exe-for-python-sdk.yml) 在拉取请求中检查 Linux x64，在 master 上还检查 Linux ARM64。
 
 如果推送到 master 后的第 1 或第 2 次尝试失败或超时，[CI master retry](../.github/workflows/ci-master-retry.yml) 会请求 GitHub 在同一次运行中重跑失败或超时的任务及依赖它们的任务。手动重跑也计入尝试次数。判断某个任务是否恢复时，比较这次运行中同一任务、同一分片在各次尝试中的结果。
 
-每次 master 推送的检查相互独立，运行器容量允许时可以并行执行。后续推送和手动运行既不会替换排队中的检查，也不会取消正在执行的检查。这一规则适用于 CI master 及其嵌套工作流、[E2E](../.github/workflows/e2e.yml)、[dsh](../.github/workflows/release.yml) 和 [vendor](../.github/workflows/release-vendor.yml) 发布演练、[Sandbox](../.github/workflows/sandbox.yml)，以及路径匹配时触发的 [Node Addon System](../.github/workflows/node-addon-system.yml)。更新拉取请求时，工作流会取消该拉取请求的旧运行。
+每次推送到 master 都独立检查。[Sandbox](../.github/workflows/sandbox.yml) 覆盖 Bubblewrap 和 Landlock。[Node Addon System](../.github/workflows/node-addon-system.yml) 启用后，CI 矩阵仅选择 Linux x64 和 ARM64。
 
-在分支保护中，将 `windows checks passed` 设为拉取请求的必需检查。两个 `windows-coverage` 分片都必须成功，且 `windows-coverage-report` 必须确认每个文件的覆盖率都已达标。分片和报表均无需单独设置分支保护规则。Windows 观察性步骤失败不会阻止合并。
+自动检查不运行 Windows 和 macOS 任务。Wine 只在手动触发时运行。发布打包保留各平台的目标。
 
-[CI standby](../.github/workflows/ci-standby.yml) 每天定时检查两次自托管运行器池，不随推送触发。不带凭据的依赖布局检查和 dsh/vendor 打包演练仅在 `DSH_CI_FAILOVER_LINUX=selfhosted` 且事件为受信任的 master 推送或同仓库、非 fork、非 Dependabot 拉取请求时使用 Linux 自托管池。手动演练和发布仍使用托管运行器。运行器选择和容量限制见[故障切换手册](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md)。
+[CI standby](../.github/workflows/ci-standby.yml) 由手动触发，检查自托管运行器池。不带凭据的依赖布局检查和 dsh/vendor 打包演练仅在 `DSH_CI_FAILOVER_LINUX=selfhosted` 且事件为受信任的 master 推送或同仓库、非 fork、非 Dependabot 拉取请求时使用 Linux 自托管池。手动演练和发布仍使用托管运行器。运行器选择和容量限制见[故障切换手册](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md)。
 
 ### 日常命令
 

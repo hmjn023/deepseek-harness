@@ -1,21 +1,21 @@
 /** Explicit references to indexed types in the borrowed Program's authored workspace sources. */
-import ts from 'typescript'
+import type ts from 'typescript'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import type { SourceDeclarations } from './declarations.ts'
 import type { SourceItem, SourceTypeUse } from './model.ts'
 
-function meaning(node: ts.Identifier): SourceTypeUse['kind'] | undefined {
+function meaning(syntax: typeof ts, node: ts.Identifier): SourceTypeUse['kind'] | undefined {
   const parent = node.parent
-  if (ts.isImportSpecifier(parent)) return node === parent.name ? 'import' : undefined
-  if (ts.isImportClause(parent) || ts.isImportEqualsDeclaration(parent)) return 'import'
-  if (ts.isExportSpecifier(parent)) return node === (parent.propertyName ?? parent.name) ? 'export' : undefined
-  if (ts.isExportAssignment(parent)) return 'export'
+  if (syntax.isImportSpecifier(parent)) return node === parent.name ? 'import' : undefined
+  if (syntax.isImportClause(parent) || syntax.isImportEqualsDeclaration(parent)) return 'import'
+  if (syntax.isExportSpecifier(parent)) return node === (parent.propertyName ?? parent.name) ? 'export' : undefined
+  if (syntax.isExportAssignment(parent)) return 'export'
   let name: ts.Node = node
-  while (ts.isQualifiedName(name.parent) || ts.isPropertyAccessExpression(name.parent)) name = name.parent
+  while (syntax.isQualifiedName(name.parent) || syntax.isPropertyAccessExpression(name.parent)) name = name.parent
   const owner = name.parent
-  if (ts.isTypeQueryNode(owner) || (ts.isImportTypeNode(owner) && owner.isTypeOf)) return 'query'
-  if (ts.isExpressionWithTypeArguments(owner) && ts.isHeritageClause(owner.parent)) return 'heritage'
-  if (ts.isTypeReferenceNode(owner) || ts.isImportTypeNode(owner) || ts.isPartOfTypeNode(node)) return 'type'
+  if (syntax.isTypeQueryNode(owner) || (syntax.isImportTypeNode(owner) && owner.isTypeOf)) return 'query'
+  if (syntax.isExpressionWithTypeArguments(owner) && syntax.isHeritageClause(owner.parent)) return 'heritage'
+  if (syntax.isTypeReferenceNode(owner) || syntax.isImportTypeNode(owner) || syntax.isPartOfTypeNode(node)) return 'type'
   return 'value'
 }
 
@@ -29,6 +29,7 @@ function meaning(node: ts.Identifier): SourceTypeUse['kind'] | undefined {
 export function typeOccurrences(
   input: SourceFactsInput, index: SourceDeclarations, declarations: Pick<ReadonlyMap<ts.Symbol, SourceItem>, 'get'>,
 ): SourceTypeUse[] {
+  const { syntax } = input
   const { checker } = input
   const { itemByNode: nodes } = index
   const uses: SourceTypeUse[] = []
@@ -37,8 +38,8 @@ export function typeOccurrences(
   function record(node: ts.Identifier, pkg: string, container: SourceItem | undefined, doc = false): void {
     const parent = node.parent
     let raw: ts.Symbol | undefined
-    if (ts.isExportSpecifier(parent)) raw = checker.getExportSpecifierLocalTargetSymbol(parent)
-    else if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) raw = checker.getShorthandAssignmentValueSymbol(parent)
+    if (syntax.isExportSpecifier(parent)) raw = checker.getExportSpecifierLocalTargetSymbol(parent)
+    else if (syntax.isShorthandPropertyAssignment(parent) && parent.name === node) raw = checker.getShorthandAssignmentValueSymbol(parent)
     else raw = checker.getSymbolAtLocation(node)
     if (!raw) return
     if (!targets.has(raw)) {
@@ -47,9 +48,9 @@ export function typeOccurrences(
       targets.set(raw, item?.kind === 'type' ? item : undefined)
     }
     const item = targets.get(raw)
-    if (!item || raw.declarations?.some(d => ts.getNameOfDeclaration(d) === node && !ts.isImportSpecifier(d)
-      && !ts.isImportClause(d) && !ts.isImportEqualsDeclaration(d))) return
-    const kind = doc ? 'doc' : meaning(node)
+    if (!item || raw.declarations?.some(d => syntax.getNameOfDeclaration(d) === node && !syntax.isImportSpecifier(d)
+      && !syntax.isImportClause(d) && !syntax.isImportEqualsDeclaration(d))) return
+    const kind = doc ? 'doc' : meaning(syntax, node)
     if (!kind || ((kind === 'query' || kind === 'value') && item.form !== 'class' && item.form !== 'enum')) return
     uses.push({ target: item.id, package: pkg, at: index.range(node), kind,
       ...(container ? { container: container.id, enclosing: container.name } : {}) })
@@ -58,23 +59,23 @@ export function typeOccurrences(
     const pkg = input.packageOf(file.fileName)
     if (!pkg) continue
     const visit = (node: ts.Node, enclosing?: SourceItem): void => {
-      if (ts.isIdentifier(node)) { record(node, pkg, enclosing); return }
+      if (syntax.isIdentifier(node)) { record(node, pkg, enclosing); return }
       const owner = nodes.get(node) ?? enclosing
-      if (nodes.has(node) || ts.isStatement(node)) for (const doc of ts.getJSDocCommentsAndTags(node)) {
-        if (!ts.isJSDoc(doc) || seenDocs.has(doc)) continue
+      if (nodes.has(node) || syntax.isStatement(node)) for (const doc of syntax.getJSDocCommentsAndTags(node)) {
+        if (!syntax.isJSDoc(doc) || seenDocs.has(doc)) continue
         seenDocs.add(doc)
         const links = (part: ts.Node): void => {
-          if (ts.isJSDocLinkLike(part)) {
+          if (syntax.isJSDocLinkLike(part)) {
             const mention = (name: ts.Node): void => {
-              if (ts.isIdentifier(name)) record(name, pkg, owner, true)
-              else ts.forEachChild(name, mention)
+              if (syntax.isIdentifier(name)) record(name, pkg, owner, true)
+              else syntax.forEachChild(name, mention)
             }
             if (part.name) mention(part.name)
-          } else ts.forEachChild(part, links)
+          } else syntax.forEachChild(part, links)
         }
         links(doc)
       }
-      ts.forEachChild(node, (child) => { visit(child, owner) })
+      syntax.forEachChild(node, (child) => { visit(child, owner) })
     }
     visit(file)
   }

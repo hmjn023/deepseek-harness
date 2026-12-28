@@ -1,5 +1,5 @@
 /** Static member identity, distinct from the declaration that supplies a call signature. */
-import ts from 'typescript'
+import type ts from 'typescript'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import { receiverProperty, referencedFunctions, sourceCallee, type SourceAccess } from './access.ts'
 import type { SourceDeclarations } from './declarations.ts'
@@ -28,9 +28,10 @@ export class SourceMembers {
    * @returns reverse links between declaration ids, without compiler objects.
    */
   functionAliases(): ReadonlyMap<string, readonly string[]> {
+    const { syntax } = this.input
     const aliases = new Map<string, string[]>()
     for (const [node, item] of this.index.itemByNode) {
-      if (!item?.callable || (!ts.isShorthandPropertyAssignment(node) && !ts.isPropertyAssignment(node))) continue
+      if (!item?.callable || (!syntax.isShorthandPropertyAssignment(node) && !syntax.isPropertyAssignment(node))) continue
       for (const value of referencedFunctions(this.input, node)) {
         const target = this.index.itemByNode.get(value)
         if (!target || target.id === item.id) continue
@@ -93,9 +94,10 @@ export class SourceMembers {
    * @returns the selected declaration ids, including owners of mapped properties.
    */
   surface(root: ts.Type, traversal: 'direct' | 'nested'): ReadonlySet<string> {
+    const { syntax } = this.input
     const targets = new Set<string>(), visited = new Set<ts.Type>(), active = new Set<string>()
     const visit = (type: ts.Type): void => {
-      if (visited.has(type) || !(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Union | ts.TypeFlags.Intersection))) return
+      if (visited.has(type) || !(type.flags & (syntax.TypeFlags.Object | syntax.TypeFlags.Union | syntax.TypeFlags.Intersection))) return
       const owner = this.owner(type)
       if (owner && active.has(owner.id)) return
       visited.add(type)
@@ -120,13 +122,14 @@ export class SourceMembers {
     declaration: Signature | undefined
     binding: SourceCallBinding
   } {
+    const { syntax } = this.input
     const { checker } = this.input
     const { path, value } = sourceCallee(this.input, node.expression)
     const type = checker.getNonNullableType(checker.getTypeAtLocation(node.expression))
     // A synthesized union signature can point to just the first branch.
     const declaration = type.isUnion() ? undefined : checker.getResolvedSignature(node)?.declaration
     const signature = declaration && this.index.signatureOwner(declaration)
-    const construct = ts.isNewExpression(node) || node.expression.kind === ts.SyntaxKind.SuperKeyword
+    const construct = syntax.isNewExpression(node) || node.expression.kind === syntax.SyntaxKind.SuperKeyword
     const functions = !path.length && !value && !construct && type.isUnion() ? this.functions(type) : undefined
     const binding = this.bind(value, construct, path.at(-1)) ?? functions ?? {
       reason: declaration && !this.input.packageOf(declaration.getSourceFile().fileName) ? 'external' : 'unresolved',
@@ -140,21 +143,23 @@ export class SourceMembers {
 
   /** Union parts retain source function identities, unlike synthesized signatures and callback type signatures. */
   private functions(type: ts.UnionType): SourceCallBinding | undefined {
+    const { syntax } = this.input
     return alternatives(type.types.flatMap((part) => {
       const symbol = part.getSymbol()
       const value = symbol && this.input.resolveSymbol(symbol).valueDeclaration
-      if (value && ts.isFunctionDeclaration(value)) return [this.index.ref(value)]
+      if (value && syntax.isFunctionDeclaration(value)) return [this.index.ref(value)]
       return part.getCallSignatures().map(({ declaration }) => {
-        if (!declaration || (!ts.isFunctionDeclaration(declaration) && !ts.isFunctionExpression(declaration)
-          && !ts.isArrowFunction(declaration))) return undefined
+        if (!declaration || (!syntax.isFunctionDeclaration(declaration) && !syntax.isFunctionExpression(declaration)
+          && !syntax.isArrowFunction(declaration))) return undefined
         return this.index.signatureOwner(declaration)
       })
     }))
   }
 
   private bind(value: ts.Declaration | undefined, construct: boolean, access?: SourceAccess): SourceCallBinding | undefined {
+    const { syntax } = this.input
     if (!access) {
-      if (!value || ts.isParameter(value)) return
+      if (!value || syntax.isParameter(value)) return
       const item = this.valueTarget(value, construct)
       return item && { target: item.id }
     }
@@ -165,7 +170,7 @@ export class SourceMembers {
       const selected = receivers.length > 1 ? receiverProperty(checker, receiver, property) : property
       if (!selected) return [undefined]
       const part = this.input.resolveSymbol(selected).valueDeclaration
-      if (part && (ts.isClassDeclaration(part) || ts.isFunctionDeclaration(part) || ts.isVariableDeclaration(part))) {
+      if (part && (syntax.isClassDeclaration(part) || syntax.isFunctionDeclaration(part) || syntax.isVariableDeclaration(part))) {
         return [this.valueTarget(part, construct)]
       }
       return this.targets(receiver, selected)
@@ -178,12 +183,14 @@ export class SourceMembers {
    * @returns the constructor declaration, or the class itself for an implicit constructor.
    */
   constructionTarget(owner: ts.ClassLikeDeclaration): SourceItem | undefined {
-    return this.index.ref(owner.members.find(ts.isConstructorDeclaration) ?? owner)
+    const { syntax } = this.input
+    return this.index.ref(owner.members.find(syntax.isConstructorDeclaration) ?? owner)
   }
 
   private valueTarget(value: ts.Declaration, construct: boolean): SourceItem | undefined {
-    if (construct && ts.isClassLike(value)) return this.constructionTarget(value)
-    if (ts.isFunctionExpression(value)) return this.index.signatureOwner(value)
+    const { syntax } = this.input
+    if (construct && syntax.isClassLike(value)) return this.constructionTarget(value)
+    if (syntax.isFunctionExpression(value)) return this.index.signatureOwner(value)
     return this.index.ref(value)
   }
 }

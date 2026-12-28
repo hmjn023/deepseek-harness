@@ -1,47 +1,47 @@
 
-## 发布前确认
+## Review before publishing
 
-核对以下信息后，点击 **Review deployments**，选择 <code>desktop-test</code> 并点击 **Approve and deploy**；信息有误请点击 **Reject**。
+Check the details below, click **Review deployments**, select <code>desktop-test</code> and click **Approve and deploy**. If anything is incorrect, click **Reject**.
 
-| 项目 | 发布信息 |
+| Item | Publication details |
 | --- | --- |
-| 发布环境 | <code>test</code> |
-| 版本号 | <code>1.0.0</code> |
-| 包内渠道标记 | <code>nightly</code> |
-| 发布目标渠道 | <code>nightly</code> |
-| 更新灰度比例 | 全量（未设置） |
-| 平台 | <code>win-x64</code> |
-| 测试 release ID | <code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code><br>测试下载路径的随机前缀，用于降低地址被猜到的可能性；连续升级测试需使用相同值。 |
-| 下载地址预览 | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe</a><br>发布后的目标地址，审批前不保证可下载。 |
-| 升级 YAML | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml</a><br>本次发布将更新此文件；审批前可能不存在或仍指向旧版本。 |
-| 打包来源 | <a href="https&#58;//github.com/owner/repo/actions/runs/10/attempts/2">查看打包运行 #10 · 第 2 次尝试</a><br>源码：<code>master @ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code><br>打包机器：<code>fixture-runner</code> |
-| 签名与公证 | EXE 签名校验通过 |
+| Deployment environment | <code>test</code> |
+| Version | <code>1.0.0</code> |
+| Embedded channel | <code>nightly</code> |
+| Target channels | <code>nightly</code> |
+| Rollout percentage | Full rollout (unset) |
+| Platform | <code>win-x64</code> |
+| Test release ID | <code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code><br>This random prefix makes test download paths harder to guess. Reuse it for successive upgrade tests. |
+| Download URLs | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe</a><br>These destinations may be unavailable before approval. |
+| Update YAML | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml</a><br>Publication updates this file. Until approval it may be missing or point to an older version. |
+| Package source | <a href="https&#58;//github.com/owner/repo/actions/runs/10/attempts/2">Packaging run #10 · attempt 2</a><br>Source: <code>master @ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code><br>Runner: <code>fixture-runner</code> |
+| Signing and notarization | EXE signature verified |
 
-### 批准后将执行
+### Steps after approval
 
-1. 重新校验产物与发布目标；若与审批摘要不一致则停止。
-2. 逐个所选渠道独立加锁，上传缺少的文件并跳过内容一致的已有文件；发现内容冲突则停止。
-3. 更新上述升级 YAML，并按单渠道保存独立发布记录。
+1. Recheck artifacts and destinations. Stop if they differ from the approval summary.
+2. Lock each selected channel independently. Upload missing files, skip identical files and stop on conflicts.
+3. Update the YAML above and save a separate publication record for each channel.
 
-**本次只发布 test，不修改 production。**
+**This publishes to test only. Production stays unchanged.**
 
 <details>
-<summary>技术详情与文件清单</summary>
+<summary>Technical details and files</summary>
 
-COS 存储桶：<code>fixture-1250000000</code>
+COS bucket: <code>fixture-1250000000</code>
 
-release ID 取自原打包产物清单。打包时优先使用表单 `test_release_id`；留空则使用机器 `presets/test.env` 中的 `DOWNLOAD_TEST_RELEASE_ID`。发布时不重新选择。
+The release ID comes from the original package manifest. Packaging uses `test_release_id` or, if blank, `DOWNLOAD_TEST_RELEASE_ID` from the runner’s `presets/test.env`. Publication reuses that ID.
 
-审批摘要 SHA-256：<code>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</code>
+Approval digest (SHA-256): <code>cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</code>
 
-共 3 个文件；大小及 SHA-256 对应实际上传字节，包括更新后的 YAML 内容。
+Total files: 3. Sizes and SHA-256 hashes cover the uploaded bytes, including the updated YAML.
 
-| 文件 | 大小 | SHA-256 |
+| File | Size | SHA-256 |
 | --- | --- | --- |
-| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe">deepseek-harness-1.0.0-win-x64.exe</a> | 23 字节 | <code>7039e7b3e00d39fbfb2948ba31b6216ac9ffff01b4117a1cec08025255d9ad10</code> |
-| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe.blockmap">deepseek-harness-1.0.0-win-x64.exe.blockmap</a> | 16 字节 | <code>4fd6c7d73e713d7f54f173dfc845d046d267f9e62c80a92670b0696131bfb74a</code> |
-| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">nightly.yml</a> | 272 字节 | <code>faccf50f8398d6781568114dda9a678751e4c01044dd9424d00237c69e58cb59</code> |
+| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe">deepseek-harness-1.0.0-win-x64.exe</a> | 23 bytes | <code>7039e7b3e00d39fbfb2948ba31b6216ac9ffff01b4117a1cec08025255d9ad10</code> |
+| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe.blockmap">deepseek-harness-1.0.0-win-x64.exe.blockmap</a> | 16 bytes | <code>4fd6c7d73e713d7f54f173dfc845d046d267f9e62c80a92670b0696131bfb74a</code> |
+| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">nightly.yml</a> | 272 bytes | <code>faccf50f8398d6781568114dda9a678751e4c01044dd9424d00237c69e58cb59</code> |
 
 </details>
 
-若仓库为公开仓库，此摘要中的下载路径及 test 发布的 release ID 也会公开。随机前缀不能替代访问鉴权。
+In public repositories, download paths and test release IDs in this summary are public. A random prefix does not provide access control.

@@ -1,0 +1,8 @@
+{
+  "sources": [
+    "packages/core/tools/src/**/*.{ts,tsx}"
+  ],
+  "tests": [
+    "packages/core/tools/tests/**/*.spec.{ts,tsx}"
+  ]
+}

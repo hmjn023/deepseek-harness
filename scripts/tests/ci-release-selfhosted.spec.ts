@@ -103,7 +103,10 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
     const release = workflow(file)
     it('preserves the logical jobs, rehearsal events and read-only permission', () => {
       expect(Object.keys(release.jobs)).toEqual(jobIds)
-      expect(release.on).toEqual({ pull_request: null, push: { branches: ['master'] }, workflow_dispatch: null })
+      const paths = file === 'release.yml'
+        ? ['.github/workflows/release.yml', '**/package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'scripts/*release*', 'scripts/*pack*']
+        : ['.github/workflows/release-vendor.yml', 'vendor/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'scripts/*release*']
+      expect(release.on).toEqual({ pull_request: { paths }, push: { branches: ['master'] }, workflow_dispatch: null })
       expect(release.permissions).toEqual({ contents: 'read' })
     })
     for (const jobId of jobIds) {

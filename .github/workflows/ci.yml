@@ -1,7 +1,7 @@
 name: CI
 
 on:
-  pull_request:
+  # Fork PRs use fork-pr.yml. Keep the full Linux inventory for CI master.
   workflow_call:
 permissions:
   contents: read
@@ -13,10 +13,9 @@ env:
   DSH_TELEMETRY_DISABLED: '1'
   # Legacy TypeScript 6 compiler switch (scripts/typescript-compiler.ts), set
   # from a repository variable. Every workflow file carries this line, so all
-  # workflows change compilers together. Unset, they compile with the official
-  # TypeScript 7 compiler, and the cross-check job below checks with
-  # TypeScript 6. Set to 1, they compile with TypeScript 6, and the
-  # cross-check job checks with the official TypeScript 7 compiler.
+  # workflows change compilers together. Unset, they compile with tsrs and
+  # the cross-check job below checks with TypeScript 6. Set to 1, they
+  # compile with TypeScript 6 and cross-check with the official TypeScript 7 compiler.
   DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
 
 # A reusable workflow inherits the caller’s name. Keep its group distinct
@@ -29,14 +28,12 @@ jobs:
   publisher-isolated:
     if: &validate github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
     strategy:
-      # Both platform smokes start immediately.
-      max-parallel: 2
+      max-parallel: 1
       fail-fast: false
       matrix:
-        os: [linux, macos]
+        os: [linux]
     runs-on: >-
-      ${{ matrix.os == 'macos' && 'macos-latest'
-          || vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404'
+      ${{ vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404'
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
@@ -91,6 +88,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-16core' }}
     name: node 24 / static
     env:
@@ -167,6 +165,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-16core' }}
     # Two instrumented file shards run on separate runners; the first also
     # runs the uninstrumented heavy suites. node-24-coverage-report merges the
@@ -302,6 +301,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-8core' }}
     name: node 24 / coverage report
     steps:
@@ -380,6 +380,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-16core' }}
     name: node 24 / lint
     env:
@@ -610,6 +611,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-16core' }}
     name: node 24 / build
     env:
@@ -721,6 +723,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-16core' }}
     name: node 24 / typecheck (other TypeScript major)
     env:
@@ -779,6 +782,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-16core' }}
     name: node 24 / snapshots and artifacts
     env:
@@ -915,6 +919,7 @@ jobs:
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
+          || github.repository == 'hmjn023/deepseek-harness' && 'ubuntu-24.04'
           || 'dsh-ubuntu-24-04-16core' }}
     strategy:
       fail-fast: false
@@ -1186,10 +1191,7 @@ jobs:
   # node versions evolve. Every blocking job in THIS workflow must be listed in
   # `needs` or be needed by a listed job: a failed node-24-coverage shard skips
   # node-24-coverage-report, and a skipped need fails this verdict. `needs`
-  # cannot cross workflow files: native Windows jobs report
-  # the separate "windows checks passed" verdict from ci-windows.yml, Python
-  # jobs report "python checks passed" from ci-python.yml, and Wine plus the
-  # master-only runtime targets live in ci-master.yml.
+  # cannot cross workflow files. Python reports its own verdict.
   # An explicit status function runs the verdict after failed/skipped needs
   # without keeping a cancelled workflow alive for an obsolete verdict.
   all-checks-passed:

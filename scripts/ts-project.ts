@@ -3,8 +3,46 @@
  * cross-file symbols and types instead of isolated syntax trees.
  */
 
+import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
-import ts from 'typescript'
+import { API, type ParsedCommandLine } from 'tsrs/sync'
+import type ts from 'typescript'
+
+/**
+ * Share one native session within a build plan. A warm input scan can skip startup.
+ * @param root - repository root for an independently opened session.
+ * @param borrowed - optional API whose caller controls its lifetime.
+ * @returns a lazy handle that closes only a session it created.
+ */
+export function planningSession(root: string, borrowed?: API) {
+  let owned: API | undefined
+  return {
+    get compiler(): API { return borrowed ?? (owned ??= new API({ cwd: root })) },
+    [Symbol.dispose]() { owned?.close() },
+  }
+}
+
+/**
+ * Read an aggregate or package config for build planning with the native SDK.
+ * @param api - synchronous session owned by the current planning pass.
+ * @param path - absolute config file path.
+ * @returns expanded paths, options, references and option diagnostics.
+ * @throws On unreadable files or malformed config syntax.
+ */
+export function buildConfig(api: API, path: string): ParsedCommandLine {
+  // parseConfigFile may return a usable partial object without reporting JSON syntax errors.
+  const { error } = api.readConfigFile(path)
+  if (error) throw new Error(error.text)
+  return api.parseConfigFile(path)
+}
+
+// Non-build gates still exchange TS6 programs and options. Keep that compiler
+// out of build processes which use only buildConfig.
+const load = createRequire(import.meta.url)
+let compiler: typeof ts | undefined
+function legacy(): typeof ts {
+  return compiler ??= load('typescript') as typeof ts
+}
 
 interface ProjectGraph {
   rootNames: string[]
@@ -19,13 +57,13 @@ export type CompilerFace = 'host' | 'client'
 
 /** TypeScript config host shared by repository scripts. */
 export const repositoryConfigHost: ts.ParseConfigFileHost = {
-  useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
-  readDirectory: (...args) => ts.sys.readDirectory(...args),
-  fileExists: fileName => ts.sys.fileExists(fileName),
-  readFile: fileName => ts.sys.readFile(fileName),
-  getCurrentDirectory: () => ts.sys.getCurrentDirectory(),
+  get useCaseSensitiveFileNames() { return legacy().sys.useCaseSensitiveFileNames },
+  readDirectory: (...args) => legacy().sys.readDirectory(...args),
+  fileExists: fileName => legacy().sys.fileExists(fileName),
+  readFile: fileName => legacy().sys.readFile(fileName),
+  getCurrentDirectory: () => legacy().sys.getCurrentDirectory(),
   onUnRecoverableConfigFileDiagnostic(diagnostic) {
-    throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
+    throw new Error(legacy().flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
   },
 }
 
@@ -51,7 +89,7 @@ export function faceConfigs(projectRoot: string, face: CompilerFace): FaceConfig
   const byPath = new Map<string, ts.ParsedCommandLine>([[rootPath, root]])
   const collect = (parsed: ts.ParsedCommandLine): void => {
     for (const reference of parsed.projectReferences ?? []) {
-      const referencePath = ts.resolveProjectReferencePath(reference)
+      const referencePath = legacy().resolveProjectReferencePath(reference)
       if (byPath.has(referencePath)) continue
       const referenced = parseConfig(referencePath)
       byPath.set(referencePath, referenced)
@@ -82,6 +120,7 @@ function loadProjectGraph(projectRoot: string, face: CompilerFace): ProjectGraph
 
 /** Parse one config file and fail loud on any config diagnostic. */
 function parseConfig(configPath: string): ts.ParsedCommandLine {
+  const ts = legacy()
   const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, repositoryConfigHost)
   if (!parsed) throw new Error(`cannot parse TypeScript config ${configPath}`)
   if (parsed.errors.length > 0) {
@@ -119,7 +158,7 @@ export class TypeScriptProject {
   constructor(projectRoot: string, face: CompilerFace = 'host') {
     this.projectRoot = projectRoot
     const graph = loadProjectGraph(projectRoot, face)
-    this.program = ts.createProgram(graph.rootNames, semanticCompilerOptions(graph.options))
+    this.program = legacy().createProgram(graph.rootNames, semanticCompilerOptions(graph.options))
     this.checker = this.program.getTypeChecker()
   }
 

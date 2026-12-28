@@ -1,5 +1,5 @@
 /** One source analysis per borrowed compiler face. Only the synchronous projection sees syntax nodes. */
-import ts from 'typescript'
+import type ts from 'typescript'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import type { SourceLocation, TypertFace } from '../model/model.ts'
 import type { SourceAccess } from './access.ts'
@@ -188,6 +188,7 @@ export type SourceProjection<T> = (context: SourceContext) => {
  * @returns a projection or the compiler-independent snapshot.
  */
 export function analyzeSourceFace<T>(input: SourceFactsInput, project?: SourceProjection<T>): SourceSnapshot | T {
+  const { syntax } = input
   const index = new SourceDeclarations(input)
   const members = new SourceMembers(input, index)
   const plan = project?.({ face: input.face, exportsAt: file => input.exportsAt(file) })
@@ -196,7 +197,7 @@ export function analyzeSourceFace<T>(input: SourceFactsInput, project?: SourcePr
     const item = index.ref(declaration)
     if (!item) continue
     if (roots.get(item.id) !== 'nested') roots.set(item.id, traversal)
-    if (!ts.isTypeAliasDeclaration(declaration)) for (const member of declaration.members) index.ref(member)
+    if (!syntax.isTypeAliasDeclaration(declaration)) for (const member of declaration.members) index.ref(member)
   }
   const files: string[] = [], calls: SourceCall[] = []
   const sites: (SourceCallSite | SourceInitializerSite)[] = []
@@ -207,12 +208,12 @@ export function analyzeSourceFace<T>(input: SourceFactsInput, project?: SourcePr
     if (!file.isDeclarationFile) files.push(input.location(file).file)
     const visit = (node: ts.Node, enclosing?: string): void => {
       const item = index.ref(node)
-      const owner = ts.isArrowFunction(node) || ts.isFunctionExpression(node) ? index.signatureOwner(node) : item
+      const owner = syntax.isArrowFunction(node) || syntax.isFunctionExpression(node) ? index.signatureOwner(node) : item
       const container = owner?.id ?? enclosing
-      if (!file.isDeclarationFile && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
+      if (!file.isDeclarationFile && (syntax.isCallExpression(node) || syntax.isNewExpression(node))) {
         let kind: SourceCall['kind'] = 'call'
-        if (ts.isNewExpression(node)) kind = 'new'
-        else if (node.expression.kind === ts.SyntaxKind.SuperKeyword) kind = 'super'
+        if (syntax.isNewExpression(node)) kind = 'new'
+        else if (node.expression.kind === syntax.SyntaxKind.SuperKeyword) kind = 'super'
         const { binding, declaration, path } = members.resolve(node)
         const call = { at: index.range(node), package: pkg, kind, ...(container === undefined ? {} : { container }), ...binding }
         calls.push(call)
@@ -221,10 +222,10 @@ export function analyzeSourceFace<T>(input: SourceFactsInput, project?: SourcePr
           byCall.set(node, site)
           sites.push(site)
         }
-      } else if (plan && !file.isDeclarationFile && (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node))) {
+      } else if (plan && !file.isDeclarationFile && (syntax.isVariableDeclaration(node) || syntax.isPropertyDeclaration(node))) {
         sites.push({ node, package: pkg, enclosing })
       }
-      ts.forEachChild(node, (child) => { visit(child, container) })
+      syntax.forEachChild(node, (child) => { visit(child, container) })
     }
     visit(file)
   }
@@ -245,11 +246,11 @@ export function analyzeSourceFace<T>(input: SourceFactsInput, project?: SourcePr
     valueReferences(declaration, scope) {
       const refs: ts.Identifier[] = []
       const visit = (node: ts.Node): void => {
-        if (ts.isIdentifier(node) && node !== declaration.name) {
-          const symbol = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
+        if (syntax.isIdentifier(node) && node !== declaration.name) {
+          const symbol = syntax.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
             ? input.checker.getShorthandAssignmentValueSymbol(node.parent) : input.checker.getSymbolAtLocation(node)
           if (symbol?.valueDeclaration === declaration) refs.push(node)
-        } else ts.forEachChild(node, visit)
+        } else syntax.forEachChild(node, visit)
       }
       visit(scope)
       return refs

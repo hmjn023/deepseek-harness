@@ -125,9 +125,21 @@ const transitionRows: TransitionRow[] = [
     to: state({ interrupted: [a] }),
   },
   {
+    name: 'closing an empty turn settles an earlier interruption',
+    from: state({ interrupted: [a] }),
+    event: await turnEnd(rowsCtx, { kind: 'completed' }),
+    to: state(),
+  },
+  {
     name: 'turn/end with any other reason drops both claim lists',
     from: state({ nextTurn: [b], pending: [a], interrupted: [c] }),
     event: await turnEnd(rowsCtx, { kind: 'aborted', reason: { kind: 'user' } }),
+    to: state({ nextTurn: [b] }),
+  },
+  {
+    name: 'a fork before the first step excludes a pending claim even without prior interruptions',
+    from: state({ nextTurn: [b], pending: [a] }),
+    event: (await scratch(rowsCtx)).append('session/end-seed', { inherited: true }),
     to: state({ nextTurn: [b] }),
   },
   {
@@ -149,6 +161,9 @@ const unchangedRows: EventRow[] = [
 const rejectionRows: EventRow[] = [
   { name: 'start past the queue end', from: state({ nextTurn: [a] }), event: await splice(rowsCtx, { target: 'next-turn', start: 2 }) },
   { name: 'removal past the queue end', from: state({ nextTurn: [a] }), event: await splice(rowsCtx, { target: 'next-turn', removedCount: 2 }) },
+  { name: 'a negative removal count', from: state({ nextTurn: [a] }), event: await splice(rowsCtx, { target: 'next-turn', start: 1, removedCount: -1 }) },
+  { name: 'a fractional removal count', from: state({ nextTurn: [a] }), event: await splice(rowsCtx, { target: 'next-turn', removedCount: 0.5 }) },
+  { name: 'a fractional start', from: state({ nextTurn: [a] }), event: await splice(rowsCtx, { target: 'next-turn', start: 0.5 }) },
   { name: 'a negative start', from: state(), event: await splice(rowsCtx, { target: 'next-turn', start: -1 }) },
   { name: 'an identity already pending in the other queue', from: state({ nextStep: [a] }), event: await splice(rowsCtx, { target: 'next-turn', inserted: [a] }) },
 ]
@@ -169,6 +184,11 @@ describe('inbox projection transitions', () => {
     const settled = projection.apply(from, await stepStart(ctx))
     expect(settled).not.toBe(from)
     expect(projection.wire.view(settled)).toBe(projection.wire.view(from))
+  })
+
+  it.each([null, 42, {}, { id: 42 }])('rejects a malformed checkpoint message %j', (invalid) => {
+    const checkpoint = { ...state(), claim: { pending: [invalid], interrupted: [] } }
+    expect(projection.stateSchema.safeParse(checkpoint).success).toBe(false)
   })
 
   it.each(rejectionRows)('rejects $name with the event seq', ({ from, event }) => {

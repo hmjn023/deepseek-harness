@@ -55,7 +55,7 @@ function fixture() {
     build: {
       write: false,
       minify: false,
-      rollupOptions: {
+      rolldownOptions: {
         input: { index: join(web, 'index.html'), bootstrap: join(web, 'src/preview.js') },
       },
     },
@@ -98,9 +98,31 @@ describe('default Web bundle input isolation', () => {
     await expect(fixture().run()).resolves.toMatchObject({ output })
   })
 
+  it('permits the internal Rolldown helper used by a CommonJS import', async () => {
+    const test = fixture()
+    test.write('apps/web/src/main.js', 'import value from "./value.cjs"; globalThis.product = value')
+    test.write('apps/web/src/value.cjs', 'module.exports = { ready: true }')
+    await expect(test.run()).resolves.toBeDefined()
+  })
+
+  it('still requires a module record for an unknown virtual runtime', () => {
+    const test = fixture()
+    const inputs = new WebProductBundleIsolation(test.root, test.web)
+    inputs.assetReference('main.js', 'index.html', 'asset')
+    expect(() => { inputs.verify({
+      'index.html': { type: 'asset', fileName: 'index.html', names: ['index.html'], originalFileNames: ['index.html'] },
+      'main.js': {
+        type: 'chunk', fileName: 'main.js', facadeModuleId: null,
+        modules: { '\0other/runtime.js': {} }, imports: [], dynamicImports: [],
+      },
+    }, () => null) }).toThrow(/has no Rolldown module record/)
+  })
+
   it.each([
     ['static import', 'import "../../../packages/experimental/prototype/index.js"'],
     ['dynamic import', 'void import("../../../packages/experimental/prototype/index.js")'],
+    ['inlined URL', 'globalThis.image = new URL("../../../packages/experimental/prototype/tiny.svg", import.meta.url)'],
+    ['emitted URL', 'globalThis.image = new URL("../../../packages/experimental/prototype/tiny.svg?no-inline", import.meta.url)'],
     ['raw query import', 'import text from "../../../packages/experimental/prototype/index.js?raw"; console.log(text)'],
   ])('rejects a product %s of experimental input', async (_name, source) => {
     const test = fixture()
@@ -150,10 +172,12 @@ describe('default Web bundle input isolation', () => {
     await expect(test.run({ build: {
       write: false,
       minify: false,
-      rollupOptions: {
+      rolldownOptions: {
         input: { index: join(test.web, 'index.html'), bootstrap: join(test.web, 'src/preview.js') },
-        output: { manualChunks: (id: string) => id.endsWith('/shared.js') || id.includes('/packages/experimental/')
-          ? 'shared' : undefined },
+        output: { codeSplitting: { groups: [{
+          name: 'shared',
+          test: (id: string) => id.endsWith('/shared.js') || id.includes('/packages/experimental/'),
+        }] } },
       },
     } })).rejects.toThrow(/Web product isolation: experimental input/)
   })
@@ -195,6 +219,21 @@ describe('default Web bundle input isolation', () => {
     test.write('apps/web/src/main.js', source)
     test.write('apps/web/src/worker.js', 'import "../../../packages/experimental/prototype/index.js"')
     await expect(test.run()).rejects.toThrow(/Web product isolation: experimental input/)
+  })
+
+  it.each([
+    ['URL', 'new Worker(new URL("./worker.js", import.meta.url), { type: "module" })'],
+    ['inline', 'import Worker from "./worker.js?worker&inline"; new Worker()'],
+  ])('rejects a watched experimental file outside the %s worker module graph', async (_name, source) => {
+    const test = fixture()
+    test.write('apps/web/src/main.js', source)
+    test.write('apps/web/src/worker.js', 'globalThis.worker = true')
+    await expect(test.run({ worker: { plugins: () => [{
+      name: 'fixture-worker-watch',
+      buildStart(this: { addWatchFile(file: string): void }) {
+        this.addWatchFile(join(test.root, 'packages/experimental/prototype/style.css'))
+      },
+    }] } })).rejects.toThrow(/Web product isolation: experimental input/)
   })
 
   it('allows an experimental worker loaded only by preview', async () => {

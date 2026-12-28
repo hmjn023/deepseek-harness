@@ -1,9 +1,11 @@
 /** Source-text parsing shared by the package dependency and client package gates. */
 import { globSync, readFileSync } from 'node:fs'
-import { isBuiltin } from 'node:module'
 import { resolve, sep } from 'node:path'
 import ts from 'typescript'
+import { packageNameOf } from './package-name.ts'
 import type { PackageDependencyManifest, WorkspacePackageManifest } from './verify-package-dependencies.ts'
+
+export { packageNameOf }
 
 export type DependencySection = 'dependencies' | 'devDependencies' | 'optionalDependencies' | 'peerDependencies'
 
@@ -26,20 +28,6 @@ function isBareSpecifier(specifier: string): boolean {
 function packageNameForUses(specifier: string): string {
   const segments = specifier.split('/')
   return segments.slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
-}
-
-/**
- * Read the bare package name of one module specifier.
- * @param specifier - module specifier text.
- * @returns the package name, or undefined for paths, builtins, and non-package specifiers.
- */
-export function packageNameOf(specifier: string): string | undefined {
-  if (isBuiltin(specifier) || specifier.startsWith('.') || specifier.startsWith('/') || specifier.startsWith('#')
-    || specifier.includes(':') || specifier.includes('*')) {
-    return undefined
-  }
-  const parts = specifier.split('/')
-  return specifier.startsWith('@') ? parts.length >= 2 ? `${parts[0]}/${parts[1]}` : undefined : parts[0]
 }
 
 /**

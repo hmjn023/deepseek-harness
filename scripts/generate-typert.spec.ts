@@ -1,4 +1,4 @@
-import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { typertPlugin } from '../packages/typert/generator/src/tsdown-plugin.ts'
 import { WorkspaceTypertGenerator } from '../packages/typert/generator/src/workspace.ts'
 import { main } from './generate-typert.ts'
 import { removeFixtureSafely } from './test-fixture-cleanup.ts'
+import { typertContributors } from './typert-contributors.ts'
 import { WORKSPACE_TYPERT_FACES } from './typert-faces.ts'
 import { DEPENDENT_TYPERT_SOURCE, setPublishedFiles, writeCompiledDependency, writeTypertWorkspace } from './typert-workspace.fixture.ts'
 
@@ -183,13 +184,74 @@ describe('bundle-free Typert pass', { timeout: 60_000 }, () => {
     expect(output.error()).toContain('Run the command from the repository root or a directory below it.')
   })
 
-  it('rejects arguments before generating', () => {
+  it.each([['--package'], ['--root', 'x'], ['--package', ''], ['--package', '--package']])(
+    'rejects malformed selections before generating (%s, %s)', (...args) => {
+      const { root, pkg } = workspace()
+      const output = captureConsole()
+      expect(main(args, root)).toBe(2)
+      expect(output.error()).toContain('usage: tsx scripts/generate-typert.ts [--package <name>]...')
+      expect(existsSync(join(pkg, 'lib'))).toBe(false)
+    },
+  )
+
+  it('limits writes to exact contributor names and emits full-pass bytes once per package', () => {
     const { root, pkg } = workspace()
+    const second = join(root, 'packages/fixture/second')
+    cpSync(pkg, second, { recursive: true })
+    const manifest = join(second, 'package.json')
+    writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('@fixture/probe', '@fixture/second'))
+    const aggregate = join(root, 'tsconfig.host.json')
+    const config = JSON.parse(readFileSync(aggregate, 'utf8')) as { references: { path: string }[] }
+    config.references.push({ path: './packages/fixture/second' })
+    writeFileSync(aggregate, JSON.stringify(config))
     const output = captureConsole()
+    expect(main([], root)).toBe(0)
+    const expected = typertOutputs(pkg)
+    rmSync(join(pkg, 'lib'), { recursive: true })
+    writeFileSync(join(second, 'lib/typert.host.js'), 'untouched')
+    expect(main(['--package', '@fixture/probe', '--package', '@fixture/probe'], root)).toBe(0)
+    expect(output.log()).toContain('wrote 1 Typert artifact(s) for 1 package(s)')
+    expect(typertOutputs(pkg)).toEqual(expected)
+    expect(readFileSync(join(second, 'lib/typert.host.js'), 'utf8')).toBe('untouched')
+    expect(main(['--package', '@fixture/second', '--package', '@fixture/missing'], root)).toBe(1)
+    expect(output.error()).toContain('Unknown Typert contributor: @fixture/missing')
+    expect(readFileSync(join(second, 'lib/typert.host.js'), 'utf8')).toBe('untouched')
+  })
 
-    expect(main(['--root', root], root)).toBe(2)
+  it('retires only generated files after a package drops its exports', () => {
+    const { root, pkg } = workspace()
+    writeCompiledDependency(root, false)
+    captureConsole()
+    expect(new Set(typertContributors(root).keys())).toEqual(new Set(['@fixture/probe']))
+    expect(main([], root)).toBe(0)
+    writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@fixture/probe' }))
+    for (const file of [...REMOTE_CLIENT_FILES, 'typert.custom.js']) writeFileSync(join(pkg, 'lib', file), 'old')
+    expect(new Set(typertContributors(root).keys())).toEqual(new Set(['@fixture/probe']))
+    expect(main(['--package', '@fixture/probe'], root)).toBe(0)
+    expect(Object.keys(typertOutputs(pkg))).toEqual(['typert.custom.js'])
+    expect(new Set(typertContributors(root).keys())).toEqual(new Set())
+  })
 
-    expect(output.error()).toBe(`generate-typert: expected no arguments, got ${JSON.stringify(['--root', root])}; usage: tsx scripts/generate-typert.ts`)
-    expect(existsSync(join(pkg, 'lib'))).toBe(false)
+  it('refuses to retire outputs through a linked lib directory', () => {
+    const { root, pkg } = workspace()
+    writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@fixture/probe' }))
+    const elsewhere = join(root, 'other')
+    mkdirSync(elsewhere)
+    writeFileSync(join(elsewhere, 'typert.host.js'), 'untouched')
+    symlinkSync(elsewhere, join(pkg, 'lib'), 'junction')
+    const output = captureConsole()
+    expect(main(['--package', '@fixture/probe'], root)).toBe(1)
+    expect(output.error()).toContain('Cannot retire linked Typert outputs')
+    expect(readFileSync(join(elsewhere, 'typert.host.js'), 'utf8')).toBe('untouched')
+  })
+
+  it('keeps previous files when a selected export has lost its Host surface', () => {
+    const { root, pkg } = workspace('export const value = 1')
+    mkdirSync(join(pkg, 'lib'))
+    writeFileSync(join(pkg, 'lib/typert.host.js'), 'old')
+    const output = captureConsole()
+    expect(main(['--package', '@fixture/probe'], root)).toBe(1)
+    expect(output.error()).toContain('No Host Typert surface for @fixture/probe')
+    expect(readFileSync(join(pkg, 'lib/typert.host.js'), 'utf8')).toBe('old')
   })
 })

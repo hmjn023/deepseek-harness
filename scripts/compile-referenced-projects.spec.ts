@@ -112,10 +112,10 @@ describe('internal artifact build order', () => {
     buildLibraryArtifacts(root, compiler, hostOnly)
 
     const expected = [
-      ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'],
+      ['exec', 'tsdown', '--config-loader', 'native', '--no-report', '--env.DSH_BUILD_FACE', 'host'],
       ...hostOnly ? [] : [
-        ['--filter', '@deepseek-ai/dsh-desktop', 'run', 'bundle'],
-        ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'client'],
+        ['--dir', 'apps/desktop', 'run', 'bundle', '--no-report'],
+        ['exec', 'tsdown', '--config-loader', 'native', '--no-report', '--env.DSH_BUILD_FACE', 'client'],
       ],
     ]
     expect(commands()).toEqual(expected.map(args => ({ args, title: 'Inherited Build Title' })))
@@ -142,7 +142,7 @@ describe('internal artifact build order', () => {
 
     expect(readFileSync(join(consumer, 'lib/types/index.js'), 'utf8')).toContain('TYPERT')
     expect(commands().map(command => command.args)).toEqual([
-      ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'],
+      ['exec', 'tsdown', '--config-loader', 'native', '--no-report', '--env.DSH_BUILD_FACE', 'host'],
     ])
   })
 
@@ -163,9 +163,9 @@ describe('internal artifact build order', () => {
 
     expect(commands()).toEqual([
       ['run', 'build:native-system'],
-      ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'host'],
-      ['--filter', '@deepseek-ai/dsh-desktop', 'run', 'bundle'],
-      ['exec', 'tsdown', '--config-loader', 'native', '--env.DSH_BUILD_FACE', 'client'],
+      ['exec', 'tsdown', '--config-loader', 'native', '--no-report', '--env.DSH_BUILD_FACE', 'host'],
+      ['--dir', 'apps/desktop', 'run', 'bundle', '--no-report'],
+      ['exec', 'tsdown', '--config-loader', 'native', '--no-report', '--env.DSH_BUILD_FACE', 'client'],
       ['exec', 'tsdown', '--config-loader', 'native', '--config', 'benchmarks/tsdown.config.ts'],
       ['run', 'build:web'],
       ['run', 'test:bench:built'],
@@ -402,6 +402,13 @@ describe('package project compilation', () => {
     rmSync(join(root, 'tsconfig.host.json'))
 
     expect(() => { compileReferencedProjects(root, compiler, 'host') }).toThrow('Cannot read file')
+  })
+
+  it('rejects malformed JSON even when a native parser can recover the references', () => {
+    const { root } = fixture()
+    const path = join(root, 'tsconfig.host.json')
+    writeFileSync(path, readFileSync(path, 'utf8') + 'trailing')
+    expect(() => referencedProjectsArgs(root, 'host')).toThrow('Unexpected token')
   })
 
   it('rejects invalid compiler options', () => {

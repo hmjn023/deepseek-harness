@@ -72,7 +72,7 @@ Environment 保护规则作用于引用该环境的 job。账户隔离和强制�
 
 ## 打包与发布
 
-Windows 打包运行会展示中文参数摘要，列出请求的源码、环境、通道、版本模式、签名方式、压缩等级、测试 release ID 和缓存命名空间，以及工作流标识、检出提交、解析版本和 runner。工作流辅助脚本暂存成功后，即使前序步骤失败仍会生成摘要，并明确标记尚未取得的结果。摘要不读取机器配置；测试 release ID 留空时仅显示选择了机器默认值，不展示其解析值。摘要不代表构建、签名或发布成功。
+Windows 打包运行会展示英文参数摘要，列出请求的源码、环境、通道、版本模式、签名方式、压缩等级、测试 release ID 和缓存命名空间，以及工作流标识、检出提交、解析版本和 runner。工作流辅助脚本暂存成功后，即使前序步骤失败仍会生成摘要，并明确标记尚未取得的结果。摘要不读取机器配置；测试 release ID 留空时仅显示选择了机器默认值，不展示其解析值。摘要不代表构建、签名或发布成功。
 
 **Publish Desktop · COS** 表单提供独立的布尔复选框 `publish_stable`、`publish_develop`、`publish_nightly` 和 `upload_website`（默认均为 `false`，至少勾选一项），以及可选的 0 到 100 整数 `staging_percentage`。发布目标渠道独立于保留包的包内 `source.channel`，同一保留构建无需重编即可在各自的频道锁与审计记录下按序发布到 `stable`、`develop`、`nightly` 中的一项或多项。`staging_percentage` 作用于所有勾选的目标渠道，显示在审批摘要中，并写入发布的 YAML 和审计记录，不修改保留产物；留空表示全量发布。已完成的渠道发布不能通过重试修改比例；同版本清单内容冲突仍会报错。
 
@@ -82,7 +82,7 @@ Windows 打包运行会展示中文参数摘要，列出请求的源码、环境
 
 打包只保留文件。成功后，在 `master` 上打开 **Publish Desktop · COS → Run workflow**，填写打包运行 URL 中的 `package_run_id`，并可填写 `package_run_attempt`。留空选择最新尝试及其成功的 package job；归档重跑继续使用原始构建 attempt，新的构建失败时不回退到较早成功构建。显式填写则选择对应构建，独立的 GitHub 归档失败不取消其资格。Windows 必须完成签名，macOS 必须完成公证和 stapling。GitHub job 证据确定原 runner，本机清单在审批前提供 preset、版本、源码和通道。不会下载安装包或请求 artifact。旧清单的 `publishRequested=false` 不影响发布资格；本机文件缺失或变化会停止发布。
 
-在原 runner 安装依赖前，准备阶段和发布 job 都会检查所选 `publishing/<preset>.json` 是否为可读取的 JSON。配置缺失时会报告路径；补齐后可使用同一个包重试发布。之后仍会执行完整配置与签名校验。勾选一个或多个目标渠道时，发布器一次性校验全部留存文件的哈希、版本及各目标渠道信息，再复核平台签名：macOS 校验 DMG 并解压 ZIP 校验 app 票据，Windows 校验 Authenticode、配置的签名证书指纹及时间戳。准备阶段生成中文审批摘要，分别展示版本、所选目标渠道、平台和环境，以及留存的 test release ID、安装包与升级 YAML 的完整 URL、原打包尝试链接、源码 ref/SHA、平台校验结果。折叠详情包含 COS 存储桶，以及实际上传字节的大小和 SHA-256（包括改写后的 YAML）。公开仓库的摘要会公开测试前缀和下载 URL；前缀不提供访问鉴权。需要审批的环境会等待 **Review deployments → Approve and deploy**。所有发布 job 都会在上传前重新核对留存的 manifest 与上传计划摘要。文件或目标变化会被拒绝。审批不能修改版本；应拒绝并重新打包。各所选渠道按序上传缺失文件、校验远端字节并更新 YAML。仅勾选 `upload_website` 时跳过渠道发布。
+在原 runner 安装依赖前，准备阶段和发布 job 都会检查所选 `publishing/<preset>.json` 是否为可读取的 JSON。配置缺失时会报告路径；补齐后可使用同一个包重试发布。之后仍会执行完整配置与签名校验。勾选一个或多个目标渠道时，发布器一次性校验全部留存文件的哈希、版本及各目标渠道信息，再复核平台签名：macOS 校验 DMG 并解压 ZIP 校验 app 票据，Windows 校验 Authenticode、配置的签名证书指纹及时间戳。准备阶段生成英文审批摘要，分别展示版本、所选目标渠道、平台和环境，以及留存的 test release ID、安装包与升级 YAML 的完整 URL、原打包尝试链接、源码 ref/SHA、平台校验结果。折叠详情包含 COS 存储桶，以及实际上传字节的大小和 SHA-256（包括改写后的 YAML）。公开仓库的摘要会公开测试前缀和下载 URL；前缀不提供访问鉴权。需要审批的环境会等待 **Review deployments → Approve and deploy**。所有发布 job 都会在上传前重新核对留存的 manifest 与上传计划摘要。文件或目标变化会被拒绝。审批不能修改版本；应拒绝并重新打包。各所选渠道按序上传缺失文件、校验远端字节并更新 YAML。仅勾选 `upload_website` 时跳过渠道发布。
 
 <a id="rollout-and-website-publication"></a>
 

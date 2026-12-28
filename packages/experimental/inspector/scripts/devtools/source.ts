@@ -1,5 +1,6 @@
 /** Source-level adapters for the pinned npm frontend, without writing into node_modules. */
-import ts from 'typescript'
+import * as ts from 'tsrs/ast'
+import { API } from 'tsrs/sync'
 
 /** Fixed npm source snapshot on the Chromium 150 branch's ancestry. */
 export const DEVTOOLS_NPM_VERSION = '1.0.1638082'
@@ -12,11 +13,17 @@ interface Edit { start: number; end: number; text: string }
  * Preserve original module-relative resource URLs after bundling into chunks.
  * @param path - Frontend-relative source path.
  * @param source - Original TypeScript or JavaScript.
+ * @param compiler - native parser shared by a frontend build; isolated transforms open their own.
  * @returns Source with URL expressions resolved against the frontend's deployed root.
  */
-export function restoreModuleUrls(path: string, source: string): string {
+export function restoreModuleUrls(path: string, source: string, compiler?: API): string {
   if (!source.includes('import.meta')) return source
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  if (!compiler) {
+    using parser = new API()
+    return restoreModuleUrls(path, source, parser)
+  }
+  using lease = compiler.createSourceFile(path, source, { scriptKind: ts.ScriptKind.TS })
+  const file = lease.sourceFile
   const base = '(typeof document !== "undefined" ? document.baseURI : new URL("../../", self.location.href).href)'
   const moduleUrl = `new URL(${JSON.stringify(path.replace(/\.ts$/u, '.js'))}, ${base}).href`
   const edits: Edit[] = []
@@ -32,7 +39,7 @@ export function restoreModuleUrls(path: string, source: string): string {
       edits.push({ start: node.getStart(file), end: node.end, text: `(${moduleUrl})` })
       return
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(file)
   return applyEdits(source, edits)

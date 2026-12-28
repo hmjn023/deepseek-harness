@@ -12,7 +12,7 @@ it('measures selected identifiers after printing, including escaped names after 
     ts.forEachChild(node, visit)
   }
   visit(alias)
-  const print = createSourcePrinter()
+  const print = createSourcePrinter(ts)
   const { text, spans } = print(['🔍 ', alias.type, ' | ', alias.name], targets)
   const plain = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed })
   expect(text).toBe(`🔍 ${plain.printNode(ts.EmitHint.Unspecified, alias.type, file)} | Value`)

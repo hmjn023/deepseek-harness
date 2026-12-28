@@ -80,11 +80,10 @@ export const IMPLEMENTATIONS = {
 export type TypeScriptCompiler = keyof typeof IMPLEMENTATIONS
 
 /**
- * Implementations that compile when the environment selects none: the official native compiler on a CI machine
- * (`CI=true`), and its faster port on any other machine.
+ * Both environments default to tsrs for its lower peak memory use.
  */
 export const DEFAULT_COMPILERS = {
-  ci: 'typescript7',
+  ci: 'tsrs',
   local: 'tsrs',
 } as const satisfies Record<'ci' | 'local', TypeScriptCompiler>
 

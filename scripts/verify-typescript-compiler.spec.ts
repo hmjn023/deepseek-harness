@@ -278,6 +278,16 @@ describe('call sites by file kind', () => {
     ])
   })
 
+  it('distinguishes the Typert API selector from direct Go compiler launches', () => {
+    const source = [
+      "const backend = env.DSH_TYPERT_BACKEND === 'tsgo'",
+      "spawnSync('tsgo', ['-b'])",
+      "execFile('pnpm', ['exec', 'tsgo', '-b'])",
+      "exec('tsgo --noEmit')",
+    ].join('\n')
+    expect(codeViolations('scripts/example.ts', source).map(violation => violation.where)).toEqual(['2', '3', '4'])
+  })
+
   it('rejects the two spawnSync forms and the execa form by line', () => {
     const source = [
       "spawnSync('tsrs', ['-b'])",

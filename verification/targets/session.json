@@ -1,0 +1,18 @@
+{
+  "seed": 2701,
+  "sources": [
+    "packages/session/session-projection/src/index.ts",
+    "packages/core/session-data/src/state.ts",
+    "packages/session/session-persistence/src/storage-contract.ts",
+    "packages/session/session-persistence-jsonl/src/storage.ts",
+    "packages/session/session-persistence-sqlite/src/sqlite.ts"
+  ],
+  "tests": [
+    "packages/session/session-projection/tests/{registry-data,registry}.spec.ts",
+    "packages/session/session-persistence/tests/storage-contract.spec.ts",
+    "packages/session/session-persistence-jsonl/tests/jsonl.spec.ts",
+    "packages/session/session-persistence-sqlite/tests/persistence.spec.ts",
+    "packages/session/session-projection/tests/oracles/session.oracle.spec.ts"
+  ],
+  "sample": "session.sample.json"
+}

@@ -2115,6 +2115,28 @@ describe('line review actions', () => {
     expect(m.faces.report).toHaveBeenLastCalledWith('toast.undoFailed')
     expect(m.view.container.querySelector('[data-forge-review-file]')).toBeNull()
   })
+  it('reconciles only the active review queue when a replacement is supplied on resume', async () => {
+    const previous = new ReviewQueue('previous-review')
+    const active = new ReviewQueue('active-review')
+    for (const queue of [previous, active]) {
+      expect(queue.begin({ kind: 'review', headSha: HEAD, event: 'comment', body: 'Check this', comments: [] })).toBe(true)
+    }
+    const m = mount({ source: { kind: 'change', url: URL7 }, setup: (faces) => {
+      faces.reviewQueue.mockReturnValue(previous)
+      faces.changeRequestReview.mockResolvedValue(ok(reviewData()))
+    } })
+    await settle()
+    act(() => { m.visibility.set(false) })
+    m.faces.reviewQueue.mockReturnValue(active)
+    act(() => { m.visibility.set(true) })
+    await settle()
+    fireEvent.click(m.view.getByRole('button', { name: 'Submit review' }))
+    const dialog = within(m.view.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Checked; allow resubmission' }))
+    expect(active.getSnapshot().uncertain).toBeNull()
+    expect(previous.getSnapshot().uncertain).not.toBeNull()
+  })
+
   it('retains an uncertain write across tab remount and requires explicit reconciliation', async () => {
     const m = mount({ source: { kind: 'change', url: URL7 }, state: ready({ changeRequests: [entry(7, snapshot(7))] }),
       setup: (faces) => {
