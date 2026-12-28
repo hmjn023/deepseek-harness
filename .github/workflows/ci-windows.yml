@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/ci-windows.yml'
       - 'native/**'
+      - 'packages/computer-use/app-cast/native/**'
       - 'packages/**/windows*/**'
       - '**/*win32*'
       - '**/*windows*'

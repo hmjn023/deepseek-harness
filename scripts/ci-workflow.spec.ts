@@ -1187,6 +1187,7 @@ describe('CI workflow', () => {
         const scope = workflowEvent(child, 'pull_request')
         expect(scope.paths).toContain('.github/workflows/' + file)
         expect(scope.paths).toContain(file === 'ci-python.yml' ? 'python/**' : 'native/**')
+        if (file === 'ci-windows.yml') expect(scope.paths).toContain('packages/computer-use/app-cast/native/**')
       }
       expect(child.permissions).toEqual({ contents: 'read' })
       expect(child.env).toEqual(linux.env)
