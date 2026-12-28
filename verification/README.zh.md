@@ -6,6 +6,8 @@
 
 ## 运行受影响的测试
 
+在此 fork 中，[PR 验证](../.github/workflows/fork-pr.yml) 将预合并结果与 PR 事件记录的基准提交进行比较。工作流变更会选中验证工具自测。单元测试和 Web 测试仅在各自选中至少一个文件时启动。计划和测试摘要作为 Actions 产物保留七天。
+
 ```sh
 pnpm run verify:diff --list
 pnpm run verify:diff
