@@ -1,5 +1,6 @@
 import { defineConfig } from 'tsdown'
 import { decoratorPlugin } from './packages/typert/generator/lib/types/tsdown-plugin.js'
+import { nativeDecorators } from './scripts/tsdown-decorators.ts'
 import { tsdownWorkspace } from './scripts/tsdown-selection.ts'
 
 function isBuildFaceClient(value: unknown): boolean {
@@ -29,6 +30,6 @@ export default defineConfig(({ env }) => {
     fixedExtension: false,
     dts: false,
     clean: false,
-    plugins: client ? [] : [decoratorPlugin()],
+    plugins: client ? [] : [decoratorPlugin(nativeDecorators)],
   }
 })

@@ -12,7 +12,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
-import ts from 'typescript'
+import { syntax as ts } from './compiler/runtime.ts'
 import { writePackageArtifacts, writeWorkspaceArtifacts } from './emit/artifact-files.ts'
 import { findWorkspaceRoot, hasTypertExport, WorkspaceTypertGenerator } from './workspace.ts'
 import type { WorkspaceEmitResult } from './workspace.ts'
@@ -57,11 +57,30 @@ type GenerationOutcome =
   | { readonly ok: true; readonly artifacts: readonly WorkspaceEmitResult[] }
   | { readonly ok: false; readonly error: TypertWorkerError }
 
+interface DecoratorCompiler {
+  transpile(code: string, file: string): { outputText: string; sourceMapText?: string | undefined }
+}
+
+const standaloneCompiler: DecoratorCompiler = {
+  transpile(code, file) {
+    return ts.transpileModule(code, {
+      fileName: file,
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2024,
+        module: ts.ModuleKind.ESNext,
+        ...(file.endsWith('x') ? { jsx: ts.JsxEmit.ReactJSX } : {}),
+        sourceMap: true,
+      },
+    })
+  },
+}
+
 /**
  * Lower standard TypeScript decorators without reading or writing metadata.
+ * @param compiler - optional build compiler for lowering decorated modules.
  * @returns a rolldown-compatible transform without metadata generation or artifact writes.
  */
-export function decoratorPlugin(): Pick<TypertPlugin, 'name' | 'transform'> {
+export function decoratorPlugin(compiler: DecoratorCompiler = standaloneCompiler): Pick<TypertPlugin, 'name' | 'transform'> {
   return {
     name: 'dsh-decorators',
     transform: {
@@ -71,15 +90,7 @@ export function decoratorPlugin(): Pick<TypertPlugin, 'name' | 'transform'> {
       handler(code, id) {
         if (!TYPESCRIPT_MODULE.test(id) || !DECORATOR_SYNTAX.test(code)) return
         const file = id.replace(/\?.*$/su, '')
-        const result = ts.transpileModule(code, {
-          fileName: file,
-          compilerOptions: {
-            target: ts.ScriptTarget.ES2024,
-            module: ts.ModuleKind.ESNext,
-            ...(file.endsWith('x') ? { jsx: ts.JsxEmit.ReactJSX } : {}),
-            sourceMap: true,
-          },
-        })
+        const result = compiler.transpile(code, file)
         return {
           code: result.outputText.replace(/\n?\/\/# sourceMappingURL=.*$/u, '\n'),
           map: result.sourceMapText,
