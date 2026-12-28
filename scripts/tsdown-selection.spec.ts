@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'tsdown'
+import { bundleConcurrency } from './tsdown-concurrency.ts'
 import { expect, it, onTestFinished } from 'vitest'
 import { tsdownWorkspace } from './tsdown-selection.ts'
 
@@ -41,10 +42,20 @@ it('loads all selected local entries for each face without loading other configs
   `)
   await writeFile(join(cwd, selected, 'entry.js'), 'export const value = 1')
   for (const face of ['host', 'client']) {
+    let active = 0
+    let completed = 0
     const bundles = await build({
+      // One slot must still allow sibling configs to finish in one workspace.
+      hooks: bundleConcurrency(1),
+      plugins: [{
+        name: 'check-bundle-limit',
+        buildStart() { expect(++active).toBe(1) },
+        closeBundle() { active--; completed++ },
+      }],
       cwd, configLoader: 'native', env: { DSH_BUILD_FACE: face }, write: false, dts: false, logLevel: 'silent',
       workspace: tsdownWorkspace(cwd, face === 'client', JSON.stringify([selected])),
     })
+    expect(completed).toBe(bundles.length)
     expect(bundles.map(bundle => bundle.config.name).sort()).toEqual(face === 'client' ? ['browser', 'loader'] : ['worker'])
   }
 })

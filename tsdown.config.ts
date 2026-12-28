@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsdown'
+import { bundleConcurrency } from './scripts/tsdown-concurrency.ts'
 import { decoratorPlugin } from './packages/typert/generator/lib/types/tsdown-plugin.js'
 import { nativeDecorators } from './scripts/tsdown-decorators.ts'
 import { tsdownWorkspace } from './scripts/tsdown-selection.ts'
@@ -22,6 +23,7 @@ export default defineConfig(({ env }) => {
   const client = isBuildFaceClient(env?.DSH_BUILD_FACE)
   const decorators = nativeDecorators()
   return {
+    hooks: bundleConcurrency(),
     workspace: tsdownWorkspace(import.meta.dirname, client, process.env.DSH_BUILD_DIRS),
     entry: client ? '' : ['lib/types/{index,startup}.js'],
     outDir: 'lib',
