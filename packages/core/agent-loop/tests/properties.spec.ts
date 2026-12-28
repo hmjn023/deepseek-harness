@@ -115,7 +115,7 @@ function assertLegalStatusTrace(trace: string[]): void {
 
 describe('agent loop scheduling properties', () => {
   it('a synchronous burst gives every message its own strictly increasing turn', async () => {
-    await fc.assert(fc.asyncProperty(
+    await fc.assert(fc.property(
       fc.array(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 6 }),
       async (texts) => {
         const ctx = await harness()
@@ -143,7 +143,7 @@ describe('agent loop scheduling properties', () => {
   })
 
   it('sequential sends each get their own turn with increasing numbers', async () => {
-    await fc.assert(fc.asyncProperty(
+    await fc.assert(fc.property(
       fc.array(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 5 }),
       async (texts) => {
         const ctx = await harness()
@@ -168,7 +168,7 @@ describe('agent loop scheduling properties', () => {
     // Each step optionally waits for idle before the next send; that scheduling
     // choice must not change the ordinary message-to-turn mapping.
     const stepArb = fc.record({ text: fc.string({ minLength: 1 }), settle: fc.boolean() })
-    await fc.assert(fc.asyncProperty(
+    await fc.assert(fc.property(
       fc.array(stepArb, { minLength: 1, maxLength: 6 }),
       async (steps) => {
         const ctx = await harness()

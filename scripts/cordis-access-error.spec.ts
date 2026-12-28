@@ -1,5 +1,5 @@
+/// <reference lib="esnext.error" />
 /** Cordis context-proxy access errors (vendor U3, cordiverse/cordis#280). */
-import { types } from 'node:util'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
 
@@ -44,7 +44,7 @@ describe('Cordis access errors', () => {
     expect(carriers.length).toBeGreaterThan(0)
     for (const error of carriers) {
       expect(error).toBeInstanceOf(Error)
-      expect(types.isNativeError(error)).toBe(false)
+      expect(Error.isError(error)).toBe(false)
       expect(Object.hasOwn(error, 'stack')).toBe(false)
     }
   })
@@ -59,7 +59,7 @@ describe('Cordis access errors', () => {
     await root.plugin((ctx: Context) => {
       for (const [name, callback] of [['getUninjected', getUninjected], ['setUnprovided', setUnprovided]] as const) {
         const error = capture(() => callback(ctx))
-        results.push({ name, message: error.message, native: types.isNativeError(error), frame: error.stack?.split('\n')[1] })
+        results.push({ name, message: error.message, native: Error.isError(error), frame: error.stack?.split('\n')[1] })
       }
     })
     expect(results.map(({ name, message, native }) => ({ name, message, native }))).toEqual([
@@ -76,7 +76,7 @@ describe('Cordis access errors', () => {
       return fiber.ctx.accessErrorService
     }
     const error = capture(getInactive)
-    expect(types.isNativeError(error)).toBe(true)
+    expect(Error.isError(error)).toBe(true)
     expect(error.message).toBe('cannot get required service "accessErrorService" in inactive context')
     expect(error.stack!.split('\n')[1]).toMatch(/^\s+at getInactive /)
   })

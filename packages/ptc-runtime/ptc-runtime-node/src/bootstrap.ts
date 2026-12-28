@@ -1,3 +1,4 @@
+/// <reference lib="esnext.error" />
 /**
  * Output capture, result encoding, and host binding proxies over the process channel.
  * @module @deepseek-ai/dsh-ptc-runtime-node/src/bootstrap
@@ -10,7 +11,8 @@ import { jsonStringBytesUpTo, jsonValueBytesUpTo, truncateJsonStringBytes } from
 import { decodePtcJsonWire, encodePtcJsonWire, snapshotPtcJsonValue, type PtcImageWire } from './json-wire.ts'
 
 const CapturedError = Error
-const { isNativeError, isProxy } = types
+const { isError } = CapturedError
+const { isProxy } = types
 const {
   create: capturedObjectCreate,
   defineProperty: capturedObjectDefineProperty,
@@ -297,7 +299,7 @@ export function prepareException(
 ): ProgramResult {
   let message: string
   try {
-    const detail: unknown = isNativeError(error) ? error.stack ?? error.message : error
+    const detail: unknown = isError(error) ? error.stack ?? error.message : error
     message = typeof detail === 'string' ? detail : String(detail)
   } catch {
     message = 'program threw an unrenderable value'

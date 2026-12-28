@@ -43,7 +43,7 @@ async function bootHmr(dir: string, root: string[] = [], usePolling?: boolean): 
     root,
     ignored: [],
     debounce: 0,
-    ...usePolling === undefined ? {} : { usePolling },
+    ...usePolling ? { backend: 'polling' } : {},
   })
   return ctx
 }

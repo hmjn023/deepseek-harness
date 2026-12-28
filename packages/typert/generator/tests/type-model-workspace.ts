@@ -197,6 +197,7 @@ function installMemorySystem(): () => void {
   if (matchFiles === undefined) throw new Error('typescript no longer exposes matchFiles for in-memory readDirectory')
   const match = matchFiles
   const system = ts.sys
+  /* oxlint-disable typescript/unbound-method -- Each saved method is invoked with `.call(system)` or restored onto `system`. */
   const original = {
     fileExists: system.fileExists,
     directoryExists: system.directoryExists,

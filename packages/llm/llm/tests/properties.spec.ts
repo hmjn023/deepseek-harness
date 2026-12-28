@@ -60,7 +60,7 @@ function feed(chunks: StreamChunk[]): BlockAssembler {
 
 describe('BlockAssembler properties', () => {
   it('partials map size never exceeds the number of distinct indices seen', () => {
-    fc.assert(fc.property(streamArb, (chunks) => {
+    return fc.assert(fc.property(streamArb, (chunks) => {
       const distinct = new Set<number>()
       for (const chunk of chunks) {
         if ('index' in chunk) distinct.add(chunk.index)
@@ -73,7 +73,7 @@ describe('BlockAssembler properties', () => {
   })
 
   it('re-assembly is idempotent: blocks() is stable across repeated calls', () => {
-    fc.assert(fc.property(streamArb, (chunks) => {
+    return fc.assert(fc.property(streamArb, (chunks) => {
       const a = feed(chunks)
       expect(a.blocks()).toEqual(a.blocks())
       // And message().content mirrors blocks().
@@ -82,7 +82,7 @@ describe('BlockAssembler properties', () => {
   })
 
   it('blocks() never throws and yields only valid content-block tags', () => {
-    fc.assert(fc.property(streamArb, (chunks) => {
+    return fc.assert(fc.property(streamArb, (chunks) => {
       const blocks = feed(chunks).blocks()
       for (const block of blocks) {
         expect(['text', 'reasoning', 'tool-call', 'tool-result']).toContain(block.type)
@@ -91,7 +91,7 @@ describe('BlockAssembler properties', () => {
   })
 
   it('finish reflects the last finish chunk, or defaults to stop when none arrives', () => {
-    fc.assert(fc.property(streamArb, (chunks) => {
+    return fc.assert(fc.property(streamArb, (chunks) => {
       const a = feed(chunks)
       const finishes = chunks.filter(c => c.type === 'finish')
       if (finishes.length === 0) {

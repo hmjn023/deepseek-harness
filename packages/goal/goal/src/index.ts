@@ -81,7 +81,7 @@ const goalProjectionStateSchema: ZodType<GoalProjectionState> = zod.object({
   current: goalProjectionSchema,
   seenGoalIds: zod.array(zod.string().min(1)).refine(
     ids => new Set(ids).size === ids.length,
-    { message: 'seen goal ids must be unique' },
+    { error: 'seen goal ids must be unique' },
   ),
   failure: zod.string().min(1).nullable(),
 }).strict().superRefine((state, context) => {

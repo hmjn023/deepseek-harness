@@ -21,7 +21,7 @@ const recordSchema = z.unknown().transform((value, context): ScheduleRecord => {
 
 /** Canonical millisecond UTC instant with a four-digit year. */
 const instantSchema = z.iso.datetime({ precision: 3 }).refine(value => !value.startsWith('0000-'), {
-  message: 'Expected a canonical four-digit-year UTC calendar instant',
+  error: 'Expected a canonical four-digit-year UTC calendar instant',
 })
 
 /** Identity of one delivered inbox message: non-empty, without surrounding whitespace. */
@@ -42,7 +42,7 @@ const deliveryHistorySchema = z.object({
   earlierRecordsUnavailable: z.boolean(),
   earlierRecordsPruned: z.boolean().default(false),
 }).strict().refine(history => new Set(history.records.map(record => record.messageId)).size === history.records.length, {
-  message: 'Delivery history message identities must be unique within a task',
+  error: 'Delivery history message identities must be unique within a task',
 })
 
 /** Where the Session of a creating target starts, and which Workspace it belongs to. */
@@ -244,7 +244,7 @@ export const scheduleTaskSchema = z.object({
   const { prompt: _prompt, ...receipt } = latest
   return isDeepStrictEqual(receipt, task.lastDelivery)
 }, {
-  message: 'Last delivery must match the latest saved delivery receipt',
+  error: 'Last delivery must match the latest saved delivery receipt',
 })
 
 /** Persistent task value; a delivery receipt does not record model execution completion. */

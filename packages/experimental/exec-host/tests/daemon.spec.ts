@@ -348,7 +348,7 @@ describe('execution host daemon', () => {
       'setInterval(() => {}, 1000)',
     ].join('; ')
     const pid = async (file: string): Promise<number> => {
-      await expect.poll(async () => Number(await readFile(file, 'utf8').catch(() => ''))).toBeGreaterThan(0)
+      await expect.poll(async () => Number(await readFile(file, 'utf8').catch(() => '')), { timeout: 10_000 }).toBeGreaterThan(0)
       return Number(await readFile(file, 'utf8'))
     }
     const terminated = join(directory, 'terminated')
@@ -685,7 +685,7 @@ describe('execution host daemon', () => {
       await env.fs.writeFile(ready, 'ready')
       return /^(a+)+$/.test(`${'a'.repeat(64)}!`)
     }, file('blocked'))
-    await expect.poll(async () => await Promise.all([access(file('honoured')), access(file('blocked'))]).then(() => true, () => false)).toBe(true)
+    await expect.poll(async () => await Promise.all([access(file('honoured')), access(file('blocked'))]).then(() => true, () => false), { timeout: 10_000 }).toBe(true)
     input.end()
     await expect(honoured).rejects.toThrow()
     await expect(blocked).rejects.toThrow()

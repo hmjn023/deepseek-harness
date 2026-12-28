@@ -44,7 +44,7 @@ const authRequestSchema = z.object({
     maxFrameBytes: positive.min(MIN_LIMIT_BYTES), maxMessageBytes: positive.min(MIN_LIMIT_BYTES),
     maxPending: positive, cancelGraceMs: positive, killGraceMs: positive,
   }).refine(({ maxFrameBytes, maxMessageBytes }) => maxFrameBytes <= maxMessageBytes, {
-    message: 'maxFrameBytes must not exceed maxMessageBytes', path: ['maxFrameBytes'],
+    error: 'maxFrameBytes must not exceed maxMessageBytes', path: ['maxFrameBytes'],
   }),
 })
 /** The host's `auth` request as this daemon reads it. */
@@ -55,9 +55,9 @@ type AuthRequest = z.infer<typeof authRequestSchema>
  */
 const policySchema = z.object({
   mode: z.enum(['read-only', 'workspace-write', 'danger-full-access']),
-  workspaceRoot: z.string().min(1).refine(root => path.isAbsolute(root), { message: 'workspaceRoot must be absolute' }),
+  workspaceRoot: z.string().min(1).refine(root => path.isAbsolute(root), { error: 'workspaceRoot must be absolute' }),
   additionalWritableRoots: z.array(z.string().min(1).refine(root => path.isAbsolute(root), {
-    message: 'additionalWritableRoots must be absolute',
+    error: 'additionalWritableRoots must be absolute',
   })).optional(),
 }).strict().transform(({ mode, workspaceRoot, additionalWritableRoots }): SandboxExecutionPolicy => ({
   mode, workspaceRoot, ...additionalWritableRoots === undefined ? {} : { additionalWritableRoots },

@@ -11,7 +11,7 @@ const BASE = Date.parse('2000-01-01T00:00:00.000Z')
 
 describe('fixed-rate recurrence properties', () => {
   it('keeps latest-only occurrence calculation on the creation anchor', () => {
-    fc.assert(fc.property(
+    return fc.assert(fc.property(
       fc.integer({ min: 300, max: 86_400 }),
       fc.integer({ min: 0, max: 10_000 }),
       fc.nat({ max: 86_399_999 }),

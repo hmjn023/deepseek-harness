@@ -49,7 +49,7 @@ export async function inspectTsdownConfig(path: string, env: Record<string, stri
     ci: false,
     watch: {
       async close() {},
-      async restart() { throw new Error('Static config inspection cannot restart a build') },
+      restart() { return Promise.reject(new Error('Static config inspection cannot restart a build')) },
     },
   }) : config
   return Array.isArray(value) ? value : [value]

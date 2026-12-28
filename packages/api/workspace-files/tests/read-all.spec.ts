@@ -54,7 +54,7 @@ describe('workspaceFiles.readBytes — complete files', () => {
     expect(Buffer.from(outside.data).toString()).toBe('outside')
   })
 
-  it.each([new Error('Read denied'), new DOMException('Cancelled', 'AbortError'), null, 'backend failure', { code: 'FS_NOT_FOUND' }])(
+  it.each<unknown>([new Error('Read denied'), new DOMException('Cancelled', 'AbortError'), null, 'backend failure', { code: 'FS_NOT_FOUND' }])(
     'preserves non-size filesystem failures: %s', async (failure) => {
       const filePath = join(harness.workspace, 'file')
       await writeFile(filePath, '1234')

@@ -91,7 +91,7 @@ const sessionSchema = z.object({
 const deliverySchema = z.object({
   session: storedSessionId,
   delivery: z.custom<ImDelivery>(isStoredDelivery, {
-    message: 'stored delivery intent is malformed',
+    error: 'stored delivery intent is malformed',
   }),
   createdAt: z.number(), admitted: z.boolean(),
 })

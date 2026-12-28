@@ -68,7 +68,7 @@ it('opens the new server form from the Connectors section `+` button, adds a rem
   await connectorsSection.getByRole('button', { name: '添加 MCP 服务器', exact: true }).click()
   await page.getByRole('menuitem', { name: '添加 MCP 服务器', exact: true }).click()
   await adding.getByRole('button', { name: '关闭', exact: true }).click()
-  expect(await editor!.evaluate(element => element.isConnected)).toBe(true)
+  expect(await editor.evaluate(element => element.isConnected)).toBe(true)
   expect(await urlInput.inputValue()).toBe(`${fixture.url}?draft`)
   await urlInput.fill(fixture.url)
   for (const width of [1920, 1440, 390]) {
@@ -90,7 +90,7 @@ it('opens the new server form from the Connectors section `+` button, adds a rem
     expect(Math.abs(geometry.center)).toBeLessThanOrEqual(0.5)
     expect(geometry.top).toBe(width === 390 ? 20 : 44)
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
-    expect(await editor!.evaluate(element => element.isConnected)).toBe(true)
+    expect(await editor.evaluate(element => element.isConnected)).toBe(true)
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   const rowButton = connectorsSection.getByRole('button', { name: 'fixture', exact: true })

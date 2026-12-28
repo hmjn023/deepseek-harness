@@ -443,7 +443,7 @@ describe('page Markdown actions', () => {
     await waitFor(() => { expect(getByRole(host, 'status').textContent).toContain('Could not copy.') })
     expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
     pending.reject(new DOMException('Aborted', 'AbortError'))
-    await pending.promise.catch((error: unknown) => { void error })
+    await expect(pending.promise).rejects.toMatchObject({ name: 'AbortError' })
     await nextTick()
     expect(getByRole(host, 'status').textContent).toContain('Could not copy.')
   })

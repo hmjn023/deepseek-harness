@@ -37,7 +37,7 @@ const operation = <M extends string, S extends z.ZodRawShape>(method: M, params:
 // Native responses are byte-bounded before parsing. Exact re-encoding also rejects
 // whitespace, missing padding and nonzero pad bits without a recursive regex.
 const imageBase64 = z.string().min(1).refine(value => Buffer.from(value, 'base64').toString('base64') === value, {
-  message: 'Expected canonical base64 image data',
+  error: 'Expected canonical base64 image data',
 })
 
 /** Shared motion instructions for the object API and raw tool schema. */
