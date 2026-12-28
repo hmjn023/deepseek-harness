@@ -4,52 +4,52 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: '打包源码：test 支持仓库内分支或 dsh-v* tag；production 仅支持 master 或 dsh-v* tag；源码须包含 CI 适配脚本'
+        description: 'For test, use a repository branch or dsh-v* tag. For production, use master or a dsh-v* tag. The source must include the CI integration scripts.'
         type: string
         default: master
         required: true
       preset:
-        description: '打包环境：选择机器上的 test 或 production 配置；同时决定后续发布环境'
+        description: 'Select the test or production configuration on the runner. This also sets the publication environment.'
         type: choice
         options: [test, production]
         default: test
         required: true
       update_channel:
-        description: '升级通道：包内渠道标记（stable、develop 或 nightly，与版本后缀无关；不自动改变用户选择或解锁 nightly）'
+        description: 'Embed the update channel (stable, develop or nightly) independently of the version suffix. This does not change user preferences or unlock nightly.'
         type: choice
         options: [stable, develop, nightly]
         default: stable
         required: true
       version_mode:
-        description: '版本模式：default 按环境自动选择（test 取 build-number，production 取 follow-dsh）；follow-dsh 跟随 dsh 包版本号；build-number 自动追加构建编号；manual 手填'
+        description: 'Default uses build-number for test and follow-dsh for production. Choose follow-dsh for the dsh version, build-number to append a build number, or manual to enter a version.'
         type: choice
         options: [default, follow-dsh, build-number, manual]
         default: default
         required: true
       build_version:
-        description: '手动版本号：仅 manual 时填写完整版本；须为产品原版本或受支持的预发布后缀'
+        description: 'For manual mode only, enter the full product version, optionally with a supported prerelease suffix.'
         type: string
         default: ''
         required: false
       test_release_id:
-        description: '测试 release ID：32 位小写十六进制随机前缀（非鉴权）；留空使用机器默认值，连续升级测试须保持相同值'
+        description: 'Test release ID (32 random lowercase hex digits used as a prefix, for identification only). Leave blank for the runner default. Keep the same ID across upgrade tests.'
         type: string
         default: ''
         required: false
       compression_level:
-        description: '安装器压缩等级：3 打包较快，7 压缩更强；覆盖本轮机器配置'
+        description: 'Override installer compression for this run. Choose 3 for faster packaging or 7 for smaller files.'
         type: choice
         options: ['3', '7']
         default: '3'
         required: true
       signing:
-        description: '签名方式：unsigned 仅限内部调试，禁止发布到 test / production 或用于自动更新；需要发布请选择 signed（EV 硬件令牌）'
+        description: 'Choose signed (EV hardware token) for publishing. Unsigned builds are for internal debugging only. Never publish them to test, production or automatic update channels.'
         type: choice
         options: [signed, unsigned]
         default: signed
         required: true
       cache_namespace:
-        description: '缓存测量命名空间：留空使用共享缓存；新名称用于冷缓存，再次使用同名测热缓存，不清除现有缓存'
+        description: 'Cache namespace. Leave blank for the shared cache. Use a new name for a cold run and reuse it for a warm run. Existing caches stay intact.'
         type: string
         default: ''
         required: false
