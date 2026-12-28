@@ -20,6 +20,7 @@ function isBuildFaceClient(value: unknown): boolean {
  */
 export default defineConfig(({ env }) => {
   const client = isBuildFaceClient(env?.DSH_BUILD_FACE)
+  const decorators = nativeDecorators()
   return {
     workspace: tsdownWorkspace(import.meta.dirname, client, process.env.DSH_BUILD_DIRS),
     entry: client ? '' : ['lib/types/{index,startup}.js'],
@@ -30,6 +31,6 @@ export default defineConfig(({ env }) => {
     fixedExtension: false,
     dts: false,
     clean: false,
-    plugins: client ? [] : [decoratorPlugin(nativeDecorators)],
+    plugins: client ? [] : [{ ...decoratorPlugin(decorators), buildEnd: decorators.close }],
   }
 })
