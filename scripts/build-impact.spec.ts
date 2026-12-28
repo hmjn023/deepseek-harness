@@ -79,6 +79,44 @@ it('tracks generated remote imports through devDependencies without pulling in t
   expect(await client.affected(['packages/test/support/src/index.ts'])).toEqual([])
 })
 
+it('tracks module declarations, dynamic imports, re-exports and CommonJS calls but ignores embedded code', async () => {
+  const { root, pkg, write } = fixture()
+  pkg('packages/api/base', '@fixture/base')
+  write('packages/api/base/tsconfig.json', '{}')
+  const names = ['types', 'dynamic', 'common', 'ambient', 'augment', 'reexport', 'unused']
+  for (const name of names) pkg('packages/api/' + name, '@fixture/' + name)
+  pkg('packages/client/view', 'view', {
+    devDependencies: Object.fromEntries(names.map(name => ['@fixture/' + name, 'workspace:*'])),
+  }, clientOnly)
+  write('packages/client/view/tsconfig.client.json', '{"references":[{"path":"../../api/base"}]}')
+  write('packages/client/view/src/ambient.d.ts', 'declare module "@fixture/ambient" {}')
+  write('packages/client/view/src/index.ts', `
+    type Row = import('@fixture/types').Row
+    export * as util from '@fixture/reexport'
+    declare module '@fixture/augment' { interface Extra {} }
+    const load = () => import('@fixture/dynamic')
+    const common = require('@fixture/common')
+    const script = "import '@fixture/unused'"
+    // require('@fixture/unused')
+  `)
+  const { client } = buildImpacts(root)
+  for (const name of names) {
+    expect(await client.affected(['packages/api/' + name]), name).toEqual(name === 'unused' ? [] : ['packages/client/view'])
+  }
+})
+
+it('keeps browser edges when the same package also provides a generated Remote', async () => {
+  const { root, pkg, write } = fixture()
+  pkg('packages/api/base', '@fixture/base')
+  write('packages/api/base/tsconfig.json', '{}')
+  pkg('packages/api/dual', '@fixture/dual')
+  pkg('packages/client/view', 'view', { devDependencies: { '@fixture/dual': 'workspace:*' } }, clientOnly)
+  write('packages/client/view/tsconfig.json', '{"references":[{"path":"../../api/base"}]}')
+  write('packages/client/view/src/index.ts', 'import "@fixture/dual/remote"; import "@fixture/dual/client"')
+  const { client } = buildImpacts(root)
+  expect(await client.affected(['packages/api/dual/src/client/index.ts'], true)).toEqual(['packages/client/view'])
+})
+
 it('covers the official preview catalog and falls back to the entire face for shared or removed owners', async () => {
   const { root, pkg, write } = fixture()
   write('packages/client/tsdown.client.ts', 'import { asset } from "./modules/src/assets.ts"')

@@ -2,9 +2,10 @@
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript'
+import { isCallExpression, isIdentifier, isStringLiteralLikeNode, type Node } from 'tsrs/ast'
+import { API } from 'tsrs/sync'
 import type { UserConfigExport } from 'tsdown'
-import { packageNameOf } from './source-parse-uses.ts'
+import { packageNameOf } from './package-name.ts'
 import { workspacePackageGlobs } from './workspace-package-globs.ts'
 
 export type BuildFace = 'host' | 'client'
@@ -42,37 +43,61 @@ async function emits(root: string, dir: string, face: BuildFace): Promise<boolea
     : configs.some(item => item.entry === undefined ? face === 'host' : item.entry !== '')
 }
 
-function projects(root: string, dir: string): Set<string> {
-  const refs = new Set<string>()
-  for (const name of ['tsconfig.json', 'tsconfig.host.json', 'tsconfig.client.json']) {
-    const path = join(root, dir, name)
-    if (!existsSync(path)) continue
-    const { config, error } = ts.readConfigFile(path, ts.sys.readFile)
-    if (error) throw new Error(`${path}: ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`)
-    const project = config as { references?: { path: string }[] }
+function projects(api: API, root: string, packages: string[]): Map<string, Set<string>> {
+  const names = ['tsconfig.json', 'tsconfig.host.json', 'tsconfig.client.json']
+  const files = packages.flatMap(dir => names.map(name => ({ dir, path: join(root, dir, name) }))).filter(file => existsSync(file.path))
+  const configs = api.batch(...files.map(file => api.readConfigFile.gen(file.path)))
+  const refs = new Map<string, Set<string>>()
+  for (const [index, { path, dir }] of files.entries()) {
+    const result = configs[index]
+    if (!result || result.error) throw new Error(`${path}: ${result?.error?.text ?? 'missing config response'}`)
+    const project = result.config as { references?: { path: string }[] }
     for (const ref of project.references ?? []) {
       const target = posix.join(dir, ref.path.replaceAll('\\', '/'))
-      refs.add(target.endsWith('.json') ? posix.dirname(target) : target)
+      const dependencies = refs.get(dir) ?? new Set<string>()
+      dependencies.add(target.endsWith('.json') ? posix.dirname(target) : target)
+      refs.set(dir, dependencies)
     }
   }
   return refs
 }
 
+// Preserve type-only edges and module augmentations because they can change generated output.
+function specifiers(api: API, path: string, source: string): Set<string> {
+  using lease = api.createSourceFile(path, source)
+  const file = lease.sourceFile
+  const names = new Set(file.ambientModuleNames)
+  for (const node of [...file.imports, ...file.moduleAugmentations]) {
+    if (isStringLiteralLikeNode(node)) names.add(node.text)
+  }
+  // TypeScript files can omit CommonJS calls from the native import list.
+  function visit(node: Node): void {
+    if (isCallExpression(node) && isIdentifier(node.expression) && node.expression.text === 'require') {
+      const arg = node.arguments[0]
+      if (arg && isStringLiteralLikeNode(arg)) names.add(arg.text)
+    }
+    node.forEachChild(visit)
+  }
+  if (source.includes('require')) visit(file)
+  return names
+}
+
 // A generated /remote entry, for example, can be imported without a project
 // reference. Retain devDependencies used by source, excluding test-only links.
-function sourceDependencies(path: string, candidates: string[]): Map<string, boolean> {
+function sourceDependencies(api: API, path: string, candidates: string[]): Map<string, boolean> {
   const found = new Map<string, boolean>()
   const src = join(path, 'src')
   if (candidates.length === 0 || !existsSync(src)) return found
   for (const file of readdirSync(src, { recursive: true, withFileTypes: true })) {
     if (!file.isFile() || !/\.[cm]?[jt]sx?$/.test(file.name)) continue
-    const source = readFileSync(join(file.parentPath, file.name), 'utf8')
+    const input = join(file.parentPath, file.name)
+    const source = readFileSync(input, 'utf8')
     if (!candidates.some(name => source.includes(name))) continue
-    for (const entry of ts.preProcessFile(source, true, true).importedFiles) {
-      const name = packageNameOf(entry.fileName)
+    for (const specifier of specifiers(api, input, source)) {
+      const name = packageNameOf(specifier)
       if (name && candidates.includes(name)) {
         // A browser-only edit cannot affect a Host-generated remote import.
-        found.set(name, found.get(name) !== false && entry.fileName === name + '/remote')
+        found.set(name, found.get(name) !== false && specifier === name + '/remote')
       }
     }
   }
@@ -98,8 +123,10 @@ export function buildImpacts(root: string): Record<BuildFace, BuildImpact> {
     consumers.set(dir, new Set())
     metadata.set(dir, manifest)
   }
+  using api = new API({ cwd: root })
+  const references = projects(api, root, packages)
   for (const [dir, manifest] of metadata) {
-    const deps = projects(root, dir)
+    const deps = references.get(dir) ?? new Set<string>()
     const referenced = deps.size > 0
     for (const section of [manifest.dependencies, manifest.optionalDependencies, manifest.peerDependencies]) {
       for (const name of Object.keys(section ?? {})) {
@@ -111,7 +138,7 @@ export function buildImpacts(root: string): Record<BuildFace, BuildImpact> {
       const owner = owners.get(name)
       return owner && !deps.has(owner)
     })
-    const used = referenced ? sourceDependencies(join(root, dir), candidates) : new Map(candidates.map(name => [name, false]))
+    const used = referenced ? sourceDependencies(api, join(root, dir), candidates) : new Map(candidates.map(name => [name, false]))
     for (const [name, generated] of used) {
       const owner = owners.get(name)
       if (!owner) continue
@@ -129,8 +156,8 @@ export function buildImpacts(root: string): Record<BuildFace, BuildImpact> {
   const preset = join(root, 'packages/client/tsdown.client.ts')
   const shared = new Set<string>()
   if (existsSync(preset)) {
-    for (const entry of ts.preProcessFile(readFileSync(preset, 'utf8')).importedFiles) {
-      if (entry.fileName.startsWith('.')) shared.add(posix.join('packages/client', entry.fileName))
+    for (const specifier of specifiers(api, preset, readFileSync(preset, 'utf8'))) {
+      if (specifier.startsWith('.')) shared.add(posix.join('packages/client', specifier))
     }
   }
   const dependents = (changed: Iterable<string>, browserOnly = false): string[] => {

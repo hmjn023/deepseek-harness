@@ -59,6 +59,27 @@ it('runs only browser bundles for split browser edits, including a new dirty bad
   })
 })
 
+it('narrows ordinary edits beside an ambient module and invalidates on a declaration change', async () => {
+  const { start, write } = fixture()
+  const declaration = 'declare module "shared" { interface Extension { value: string } }'
+  write(host, declaration + '\nexport const count = 1')
+  ;(await start()).record()
+  write(host, declaration + '\nexport const count = 2')
+  const local = await start()
+  expect(local.selection?.['host-typert']).toEqual(['widget'])
+  local.record()
+  write(host, declaration.replace('string', 'number') + '\nexport const count = 2')
+  expect((await start()).selection).toBeUndefined()
+})
+
+it('keeps a browser path in the Host graph when a split config has invalid options', async () => {
+  const { start, write } = fixture()
+  write(owner + '/tsconfig.host.json', '{"compilerOptions":{"target":"invalid"},"files":["src/index.ts"]}')
+  ;(await start()).record()
+  write(client, 'export const changed = true')
+  expect((await start()).selection?.['host-typert']).toEqual(['widget'])
+})
+
 it('never reuses interrupted builds, concurrent edits or different client profiles', async () => {
   const { start, write } = fixture()
   const initial = await start()
