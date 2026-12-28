@@ -2,10 +2,13 @@
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isCallExpression, isIdentifier, isStringLiteralLikeNode, type Node } from 'tsrs/ast'
-import { API } from 'tsrs/sync'
+import {
+  isCallExpression, isIdentifier, isNonNullExpression, isParenthesizedExpression, isStringLiteralLikeNode, type Node,
+} from 'tsrs/ast'
+import type { API } from 'tsrs/sync'
 import type { UserConfigExport } from 'tsdown'
 import { packageNameOf } from './package-name.ts'
+import { planningSession } from './ts-project.ts'
 import { workspacePackageGlobs } from './workspace-package-globs.ts'
 
 export type BuildFace = 'host' | 'client'
@@ -72,14 +75,30 @@ function specifiers(api: API, path: string, source: string): Set<string> {
   }
   // TypeScript files can omit CommonJS calls from the native import list.
   function visit(node: Node): void {
-    if (isCallExpression(node) && isIdentifier(node.expression) && node.expression.text === 'require') {
+    if (isCallExpression(node)) {
+      let callee: Node = node.expression
+      while (isNonNullExpression(callee) || isParenthesizedExpression(callee)) callee = callee.expression
       const arg = node.arguments[0]
-      if (arg && isStringLiteralLikeNode(arg)) names.add(arg.text)
+      if (isIdentifier(callee) && callee.text === 'require' && arg && isStringLiteralLikeNode(arg)) names.add(arg.text)
     }
     node.forEachChild(visit)
   }
-  if (source.includes('require')) visit(file)
+  // Avoid materializing every node for words like "required". Leave comments,
+  // optional calls and escaped identifiers to the syntax tree.
+  if (/\brequire\b|\\u/.test(source)) visit(file)
   return names
+}
+
+// Exclude package-name prefixes (e.g. "tool" in "tool-extra") before
+// transferring a full AST. Keep escaped suffixes for the parser to decode.
+function mentionsPackage(source: string, name: string): boolean {
+  for (let i = source.indexOf(name); i >= 0; i = source.indexOf(name, i + name.length)) {
+    const quote = source[i - 1]
+    if (quote !== '"' && quote !== "'" && quote !== '`') continue
+    const next = source[i + name.length]
+    if (next === quote || next === '/' || next === '\\') return true
+  }
+  return false
 }
 
 // A generated /remote entry, for example, can be imported without a project
@@ -92,7 +111,7 @@ function sourceDependencies(api: API, path: string, candidates: string[]): Map<s
     if (!file.isFile() || !/\.[cm]?[jt]sx?$/.test(file.name)) continue
     const input = join(file.parentPath, file.name)
     const source = readFileSync(input, 'utf8')
-    if (!candidates.some(name => source.includes(name))) continue
+    if (!candidates.some(name => found.get(name) !== false && mentionsPackage(source, name))) continue
     for (const specifier of specifiers(api, input, source)) {
       const name = packageNameOf(specifier)
       if (name && candidates.includes(name)) {
@@ -100,6 +119,8 @@ function sourceDependencies(api: API, path: string, candidates: string[]): Map<s
         found.set(name, found.get(name) !== false && specifier === name + '/remote')
       }
     }
+    // Ordinary imports are final. Remote-only edges can still be widened.
+    if (candidates.every(name => found.get(name) === false)) break
   }
   return found
 }
@@ -108,9 +129,10 @@ function sourceDependencies(api: API, path: string, candidates: string[]): Map<s
  * Load both source graphs before selecting face outputs. A Host edit can change
  * the generated code consumed by a browser bundle several packages downstream.
  * @param root - Workspace directory.
+ * @param compiler - Caller-owned planning session. Omit to open and close one for this graph.
  * @returns Stable package lists and reverse closures for changed files or directories.
  */
-export function buildImpacts(root: string): Record<BuildFace, BuildImpact> {
+export function buildImpacts(root: string, compiler?: API): Record<BuildFace, BuildImpact> {
   const packages = workspacePackageGlobs(globSync(manifests, { cwd: root })).sort()
   const owners = new Map<string, string>()
   const consumers = new Map<string, Set<string>>()
@@ -123,7 +145,8 @@ export function buildImpacts(root: string): Record<BuildFace, BuildImpact> {
     consumers.set(dir, new Set())
     metadata.set(dir, manifest)
   }
-  using api = new API({ cwd: root })
+  using session = planningSession(root, compiler)
+  const api = session.compiler
   const references = projects(api, root, packages)
   for (const [dir, manifest] of metadata) {
     const deps = references.get(dir) ?? new Set<string>()

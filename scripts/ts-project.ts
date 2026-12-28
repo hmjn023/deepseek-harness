@@ -5,8 +5,22 @@
 
 import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
-import type { API, ParsedCommandLine } from 'tsrs/sync'
+import { API, type ParsedCommandLine } from 'tsrs/sync'
 import type ts from 'typescript'
+
+/**
+ * Share one native session within a build plan. A warm input scan can skip startup.
+ * @param root - repository root for an independently opened session.
+ * @param borrowed - optional API whose caller controls its lifetime.
+ * @returns a lazy handle that closes only a session it created.
+ */
+export function planningSession(root: string, borrowed?: API) {
+  let owned: API | undefined
+  return {
+    get compiler(): API { return borrowed ?? (owned ??= new API({ cwd: root })) },
+    [Symbol.dispose]() { owned?.close() },
+  }
+}
 
 /**
  * Read an aggregate or package config for build planning with the native SDK.

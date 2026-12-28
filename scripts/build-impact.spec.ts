@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { API } from 'tsrs/sync'
 import { expect, it, onTestFinished } from 'vitest'
 import { buildImpacts } from './build-impact.ts'
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'build-impact-'))
-  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   function write(path: string, text: string) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
@@ -115,6 +116,28 @@ it('keeps browser edges when the same package also provides a generated Remote',
   write('packages/client/view/src/index.ts', 'import "@fixture/dual/remote"; import "@fixture/dual/client"')
   const { client } = buildImpacts(root)
   expect(await client.affected(['packages/api/dual/src/client/index.ts'], true)).toEqual(['packages/client/view'])
+})
+
+it('reuses a borrowed compiler across edits while distinguishing package names and subpaths', async () => {
+  const { root, pkg, write } = fixture()
+  pkg('packages/api/base', '@fixture/base')
+  write('packages/api/base/tsconfig.json', '{}')
+  pkg('packages/api/tool', '@fixture/tool')
+  pkg('packages/client/view', 'view', { devDependencies: { '@fixture/tool': '*' } }, clientOnly)
+  write('packages/client/view/tsconfig.json', '{"references":[{"path":"../../api/base"}]}')
+  const file = 'packages/client/view/src/index.ts'
+  using compiler = new API({ cwd: root })
+  const inputs = ['packages/api/tool']
+  write(file, 'import "@fixture/tool-extra"')
+  expect(buildImpacts(root, compiler).host.dependents(inputs)).toEqual(inputs)
+  write(file, 'require /* factory */ ("@fixture/tool/remote")')
+  const { client } = buildImpacts(root, compiler)
+  expect(await client.affected(inputs)).toEqual(['packages/client/view'])
+  expect(await client.affected(inputs, true)).toEqual([])
+  for (const callee of ['require?.', 'require!', '(require)', 'requi\\u0072e']) {
+    write('packages/client/view/src/more.ts', callee + '("@fixture/tool\\x2fclient")')
+    expect(await buildImpacts(root, compiler).client.affected(inputs, true), callee).toEqual(['packages/client/view'])
+  }
 })
 
 it('covers the official preview catalog and falls back to the entire face for shared or removed owners', async () => {
