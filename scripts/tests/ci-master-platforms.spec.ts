@@ -88,8 +88,8 @@ describe('master-only platform scheduling', () => {
       { github: { event_name: event, ref } },
       { timeout: 1000 },
     )
-    expect(selectTargets('pull_request')).toBe('node24-linux-x64,node24-win-x64')
-    expect(selectTargets('push', 'refs/heads/master')).toBe('node24-linux-x64,node24-linux-arm64,node24-macos-arm64,node24-macos-x64,node24-win-x64')
+    expect(selectTargets('pull_request')).toBe('node24-linux-x64')
+    expect(selectTargets('push', 'refs/heads/master')).toBe('node24-linux-x64,node24-linux-arm64')
     expect(pr.jobs.windows).toBeUndefined()
     expect(JSON.stringify(pr.jobs)).not.toMatch(/wine-windows-gates|check:windows-wine/)
     const aggregate = pr.jobs['python-checks-passed']!
@@ -105,7 +105,7 @@ describe('master-only platform scheduling', () => {
     }
   })
 
-  it('reuses CI Python on master pushes with the full five-target runtime matrix and API credentials', () => {
+  it('reuses CI Python on master pushes with the Linux runtime matrix and API credentials', () => {
     const master = workflow('ci-master.yml')
     expect(master.on.push).toEqual({ branches: ['master'] })
     expect(Object.keys(master.on).sort()).toEqual(['push', 'workflow_dispatch'])
@@ -132,11 +132,11 @@ describe('master-only platform scheduling', () => {
     expect(preflight.run).toContain('exit 1')
   })
 
-  it('runs Wine once on hosted master CI and seeds its own apt cache', () => {
+  it('runs Wine only on manual dispatch and seeds its own apt cache', () => {
     const master = workflow('ci-master.yml')
     const wine = master.jobs.windows!
     expect(wine).toMatchObject({
-      if: "(github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')",
+      if: "github.event_name == 'workflow_dispatch' && inputs.suite == 'wine'",
       'runs-on': 'ubuntu-latest',
     })
     expect(wine.needs).toBeUndefined()

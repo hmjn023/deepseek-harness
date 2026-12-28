@@ -1,24 +1,7 @@
 name: CI Windows
 
-# Native Windows pull-request lanes run in their own workflow so a slow Windows
-# job does not keep the CI run in progress: GitHub re-runs failed jobs only
-# after every job of a run finishes, so each workflow can be re-run without
-# waiting for the others. Branch protection requires this workflow's
-# "windows checks passed" verdict beside CI's "all checks passed" and CI
-# Python's "python checks passed".
+# Reusable only. No automatic caller on this fork.
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/ci-windows.yml'
-      - 'native/**'
-      - 'packages/computer-use/app-cast/native/**'
-      - 'packages/**/windows*/**'
-      - '**/*win32*'
-      - '**/*windows*'
-      - '**/*.ps1'
-      - '**/*.cmd'
-      - '**/*.bat'
-      - 'scripts/ci-windows*'
   workflow_call:
 permissions:
   contents: read
