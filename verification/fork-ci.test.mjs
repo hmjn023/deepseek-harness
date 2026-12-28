@@ -30,6 +30,7 @@ test('the PR runs the merge against its event base without credentials or a seco
     }
   }
   const affected = ci.jobs.affected
+  assert.equal(affected.steps.find(step => step.name === 'Run affected tests').env.TMPDIR, '${{ runner.temp }}')
   assert.equal(affected.if, "needs.plan.outputs.lanes != '[]'")
   assert.equal(affected.strategy['fail-fast'], false)
   const browsers = affected.steps.find(step => step.run?.includes('playwright install'))

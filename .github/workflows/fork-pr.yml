@@ -82,6 +82,8 @@ jobs:
         run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium webkit
       - name: Run affected tests
         env:
+          # Keep sandbox workspaces outside the writable /tmp mount.
+          TMPDIR: ${{ runner.temp }}
           LANE: ${{ matrix.lane }}
         run: pnpm run verify:diff "$BASE_SHA" --baseline "$BASE_SHA" --lane "$LANE" --workers 2
       - name: Check aggregate types against the built workspace
