@@ -37,6 +37,18 @@ pnpm run verify:report
 
 `verify:report` 将索引写入 `.mutator/verification/index.md`。每个目标都有 Markdown 报告、JSON 对比和运行目录。基线与对比使用 mutator API 保存精简的 `summary.json`，省略每个变异体的重复覆盖列表。可运行 `verify:mutate` 获取完整 CLI 报告。清理缓存前应在此忽略目录外备份。单独运行 `verify:mutate` 不会覆盖对比结果。
 
+## 对比 Typert 生成器
+
+[Typert 预言机](typert-runtime.oracle.mjs) 会执行生成的 JavaScript。仅使用可信的本地快照，且快照必须涵盖当前所有发布 Typert 文件的包。创建目录后的第一条命令对比类型模型和生成的文件。Vitest 命令检查输入是否被接受、解析后的值和二进制传输，并在 `runtime.json` 中单独记录诊断信息和 JSON 键顺序的差异。二进制传输结果见 `bytes.json`。
+
+```sh
+dir=$(mktemp -d)
+node --import tsx/esm scripts/verify-typert-parity.ts --base tsgo --against tsrs --out "$dir"
+DSH_TYPERT_NATIVE_ONLY=1 DSH_TYPERT_SNAPSHOTS="$dir" \
+  DSH_VERIFY_TESTS='["verification/typert-runtime.oracle.mjs"]' \
+  pnpm exec vitest run --config verification/vitest.config.ts --maxWorkers=1
+```
+
 ## 收件箱
 
 安装工作区依赖后，在仓库根目录使用 Node 24 运行 `pnpm run verify:inbox`。先运行[专项 Vitest 测试](targets/inbox.json)。[预言机](../packages/core/agent-loop/tests/oracles/inbox.oracle.spec.ts)在每次操作后，将批次、队列和待处理状态与双数组模型对比。测试使用独立的消息 ID 和内存中的 Session。设置 `ORACLE_SEED` 可重放生成的测试序列。

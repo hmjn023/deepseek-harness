@@ -37,6 +37,18 @@ Change selection follows local package dependencies including test dependencies.
 
 `verify:report` writes the local index to `.mutator/verification/index.md`. Each target has a Markdown report, a JSON comparison and run directories. Baseline and comparison runs use the mutator API and save compact `summary.json` files without repeated per-mutant coverage lists. Use `verify:mutate` for the full CLI report. Keep a copy outside this ignored directory before clearing the cache. Raw `verify:mutate` runs do not replace comparisons.
 
+## Compare Typert generators
+
+The [Typert oracle](typert-runtime.oracle.mjs) executes generated JavaScript. Use only trusted local snapshots covering all current publishers. The first command after directory creation compares the type model and emitted files. The Vitest command checks acceptance, parsed values and binary transfers, and records diagnostics and JSON key order separately in `runtime.json`. See `bytes.json` for binary results.
+
+```sh
+dir=$(mktemp -d)
+node --import tsx/esm scripts/verify-typert-parity.ts --base tsgo --against tsrs --out "$dir"
+DSH_TYPERT_NATIVE_ONLY=1 DSH_TYPERT_SNAPSHOTS="$dir" \
+  DSH_VERIFY_TESTS='["verification/typert-runtime.oracle.mjs"]' \
+  pnpm exec vitest run --config verification/vitest.config.ts --maxWorkers=1
+```
+
 ## Inbox
 
 Run `pnpm run verify:inbox` from the repository root with Node 24 and workspace dependencies installed. The [focused Vitest suite](targets/inbox.json) runs first. The [oracle](../packages/core/agent-loop/tests/oracles/inbox.oracle.spec.ts) compares batches, queues and pending work after each operation with a two-array model. It uses fresh message IDs and in-memory Sessions. Set `ORACLE_SEED` to replay a generated campaign.
