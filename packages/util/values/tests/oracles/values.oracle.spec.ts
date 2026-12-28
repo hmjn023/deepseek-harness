@@ -1,5 +1,5 @@
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { expect, it } from 'vitest'
 import {
   deepEqualJson, deepFreeze, isJsonValue, readBrowserModel, readBrowserUserAgent, snapshotJsonValue,

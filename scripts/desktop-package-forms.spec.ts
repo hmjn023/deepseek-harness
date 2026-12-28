@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import yaml from 'js-yaml'
+import * as yaml from 'js-yaml'
 import { expect, it } from 'vitest'
 
 it('presents common packaging fields in the same order with the same defaults', () => {

@@ -12,7 +12,6 @@ import type {
   RejectionCode,
   Runtime,
   Session,
-  TurnOutcome,
 } from '@botiverse/oar'
 import { awaitTurnEnd } from '@botiverse/oar/observe'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -163,8 +162,9 @@ async function disposeSession(session: Session, spec: OarRunSpec): Promise<void>
   }
 }
 
-function completedTurn(outcome: TurnOutcome, output: readonly ContentBlock[]): SubagentResult {
+function completedTurn(outcome: Awaited<ReturnType<typeof awaitTurnEnd>>, output: readonly ContentBlock[]): SubagentResult {
   switch (outcome.kind) {
+    case 'handled':
     case 'completed':
       return { output, stopReason: 'completed' }
     case 'aborted':
@@ -175,7 +175,7 @@ function completedTurn(outcome: TurnOutcome, output: readonly ContentBlock[]): S
         stopReason: 'error',
         diagnostic: stageFailure('turn', outcome.failure).message,
       }
-    /* v8 ignore next -- OAR supplies the closed TurnOutcome union; native parsing belongs to its adapters. */
+    /* v8 ignore next -- OAR supplies the closed outcome union; native parsing belongs to its adapters. */
     default: return assertNever(outcome)
   }
 }

@@ -11,7 +11,7 @@ import { fixtureSession } from './fixtures.ts'
  */
 
 import { describe, expect, it } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage, type ToolCallId , createMessage, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -149,7 +149,7 @@ describe('Session properties', () => {
       fc.array(nonMessageEventArb, { maxLength: 12 }),
       // An arbitrary merge of the two streams that PRESERVES each stream's
       // relative order (a random interleaving, not a fixed alternation).
-      fc.infiniteStream(fc.boolean()),
+      fc.array(fc.boolean(), { minLength: 24, maxLength: 24 }),
       async (messages, noise, pick) => {
         const clean = (await build(ctx, messages)).deriveMessages()
         const interleaved: Appendable[] = []

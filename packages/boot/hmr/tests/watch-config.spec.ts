@@ -294,7 +294,7 @@ describe('HMR exact config paths', () => {
     configWatch.create = (_paths, options) => {
       watcher = new FSWatcher(options)
       // Use Chokidar's real normalization with deterministic event delivery.
-      Reflect.set(watcher, '_readyEmitted', true)
+      watcher.readyEmitted = true
       queueMicrotask(() => { watcher.emit('ready') })
       return watcher
     }
@@ -304,11 +304,11 @@ describe('HMR exact config paths', () => {
       observed.push(value)
       if (value === 'enabled') {
         writeFileSync(filename, 'disabled')
-        await watcher._emit('change', filename)
+        await watcher.emitEvent('change', filename)
       }
     })
     writeFileSync(filename, 'enabled')
-    await watcher._emit('change', filename)
+    await watcher.emitEvent('change', filename)
     await vi.waitFor(() => { expect(observed).toEqual(['enabled', 'disabled']) }, { timeout: 6_000 })
   }, 10_000)
 

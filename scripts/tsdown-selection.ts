@@ -1,5 +1,7 @@
 import { existsSync, globSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { UserConfigExport } from 'tsdown'
 import { workspacePackageGlobs } from './workspace-package-globs.ts'
 
 /**
@@ -32,4 +34,23 @@ export function tsdownWorkspace(root: string, client: boolean, selection: string
     }
   }
   return workspace.filter(dir => selected.has(dir))
+}
+
+/**
+ * Inspect package entries without starting a build or a watcher.
+ * @param path - Absolute path to the package config.
+ * @param env - Build variables supplied to the config factory.
+ * @returns The package's resolved build configurations.
+ */
+export async function inspectTsdownConfig(path: string, env: Record<string, string>) {
+  const loaded = await import(pathToFileURL(path).href) as { default: UserConfigExport }
+  const config = await loaded.default
+  const value = typeof config === 'function' ? await config({ env }, {
+    ci: false,
+    watch: {
+      async close() {},
+      async restart() { throw new Error('Static config inspection cannot restart a build') },
+    },
+  }) : config
+  return Array.isArray(value) ? value : [value]
 }

@@ -1,6 +1,6 @@
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
 import { Ajv2020 } from 'ajv/dist/2020.js'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { expect, it } from 'vitest'
 import { buildConfigSchemaDocument } from '../../src/config-schema/document.ts'
 import { createPatternCheck } from '../../src/config-schema/pattern.ts'

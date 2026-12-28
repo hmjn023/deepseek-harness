@@ -855,7 +855,6 @@ describe('automation-only ACP bridge', () => {
       [{ type: 'http' as const, name: 'web', url: 'file:///tmp/mcp', headers: [] }],
       [{ type: 'http' as const, name: 'web', url: 'https://example.test/mcp', headers: [{ name: 'bad header', value: 'x' }] }],
       [{ type: 'sse' as const, name: 'legacy', url: 'https://example.test/sse', headers: [] }],
-      [{ type: 'acp' as const, name: 'nested', serverId: 'server-1' }],
     ]
     for (const mcpServers of invalidLists) {
       await expect(harness.client.newSession({
@@ -864,6 +863,13 @@ describe('automation-only ACP bridge', () => {
       })).rejects.toThrow(/mcpServers/)
       expect(harness.ctx.agents.list()).toHaveLength(0)
     }
+    // The stable SDK rejects nested ACP servers before dispatch to the bridge.
+    await expect(harness.client.newSession({
+      cwd: process.cwd(),
+      // @ts-expect-error -- exercise the wire validator with an unsupported transport.
+      mcpServers: [{ type: 'acp', name: 'nested', serverId: 'server-1' }],
+    })).rejects.toMatchObject({ code: -32602 })
+    expect(harness.ctx.agents.list()).toHaveLength(0)
   })
 
   it('reconnects requested MCP servers when resuming a closed session', async () => {

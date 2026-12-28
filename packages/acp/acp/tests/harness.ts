@@ -9,7 +9,21 @@ import {
   client as createAcpClientApp,
   methods,
   ndJsonStream,
-  type Agent as AcpAgent,
+  type CancelNotification,
+  type InitializeRequest,
+  type InitializeResponse,
+  type AuthenticateRequest,
+  type AuthenticateResponse,
+  type NewSessionRequest,
+  type NewSessionResponse,
+  type ListSessionsRequest,
+  type ListSessionsResponse,
+  type ResumeSessionRequest,
+  type ResumeSessionResponse,
+  type CloseSessionRequest,
+  type CloseSessionResponse,
+  type SetSessionConfigOptionRequest,
+  type SetSessionConfigOptionResponse,
   type PromptRequest,
   type PromptResponse,
   type RequestPermissionRequest,
@@ -185,15 +199,15 @@ export type CapturedUpdate = SessionNotification['update']
 
 /** Stable-v1 client methods exercised by the bridge tests. */
 interface BridgeClient {
-  initialize: NonNullable<AcpAgent['initialize']>
-  authenticate: NonNullable<AcpAgent['authenticate']>
-  newSession: NonNullable<AcpAgent['newSession']>
-  listSessions: NonNullable<AcpAgent['listSessions']>
-  resumeSession: NonNullable<AcpAgent['resumeSession']>
-  closeSession: NonNullable<AcpAgent['closeSession']>
-  setSessionConfigOption: NonNullable<AcpAgent['setSessionConfigOption']>
+  initialize: (params: InitializeRequest) => Promise<InitializeResponse>
+  authenticate: (params: AuthenticateRequest) => Promise<AuthenticateResponse>
+  newSession: (params: NewSessionRequest) => Promise<NewSessionResponse>
+  listSessions: (params: ListSessionsRequest) => Promise<ListSessionsResponse>
+  resumeSession: (params: ResumeSessionRequest) => Promise<ResumeSessionResponse>
+  closeSession: (params: CloseSessionRequest) => Promise<CloseSessionResponse>
+  setSessionConfigOption: (params: SetSessionConfigOptionRequest) => Promise<SetSessionConfigOptionResponse>
   prompt: (params: PromptRequest, options?: SendRequestOptions) => Promise<PromptResponse>
-  cancel: NonNullable<AcpAgent['cancel']>
+  cancel: (params: CancelNotification) => Promise<void>
 }
 
 export interface BridgeHarness {

@@ -33,7 +33,7 @@
   "license": "MIT",
   "dependencies": {
     "@deepseek-ai/cosmokit": "workspace:~",
-    "file-type": "^20.4.1",
+    "file-type": "^22.4.0",
     "mime-types": "^3.0.2"
   },
   "publishConfig": {

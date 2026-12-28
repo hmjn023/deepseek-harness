@@ -1,5 +1,5 @@
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { expect, it, vi } from 'vitest'
 import { Reader } from '../../src/viewer-lists.ts'
 import { bench, git, pullUrl, repository, scratch, shellTurn } from '../harness.ts'

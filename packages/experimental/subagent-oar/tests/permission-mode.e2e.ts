@@ -21,7 +21,7 @@ it.skipIf(process.env.DSH_OAR_NATIVE_PERMISSIONS !== '1').for([
   { mode: 'dontAsk', writes: false },
   { mode: 'acceptEdits', writes: true },
   { mode: 'plan', writes: false },
-])('enforces Claude $mode through the patched dependency', { timeout: 90_000, retry: 0 }, async ({ mode, writes }, test) => {
+])('enforces Claude $mode through the native runtime', { timeout: 90_000, retry: 0 }, async ({ mode, writes }, test) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-oar-permission-'))
   const workspace = join(root, 'workspace')
   const config = join(root, 'claude-config')

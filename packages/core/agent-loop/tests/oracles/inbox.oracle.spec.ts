@@ -7,7 +7,7 @@ import type { SessionId, UserMessage } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { inboxProjectionDefinition, ReactLoopInbox } from '../../src/inbox.ts'
 
 type Edit = { kind: 'edit'; target: InboxTarget; start: number; count: number }

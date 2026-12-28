@@ -265,6 +265,8 @@ export class AcpSession {
           imageEnabled,
           admissionController.signal,
         )
+        // Let the transport dispatch cancellation frames already queued behind the prompt.
+        await new Promise<void>(resolve => setImmediate(resolve))
         admissionController.signal.throwIfAborted()
         if (this.ctx.agents.get(this.agent.id) !== this.agent) {
           throw internalError('prompt was not queued: the agent was disposed outside the bridge')

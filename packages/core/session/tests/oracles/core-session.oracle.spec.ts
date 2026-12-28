@@ -1,5 +1,5 @@
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { expect, it } from 'vitest'
 import { adoptSessionEvent } from '../../src/index.ts'
 import { KNOWN_SESSION_EVENT_TYPES } from '../../src/known-event-types.ts'

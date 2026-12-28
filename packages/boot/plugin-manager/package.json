@@ -83,11 +83,11 @@
     "execa": "^10.0.1",
     "semver": "^7.8.5",
     "yaml": "^2.9.0",
-    "zod": "4.6.6",
+    "zod": "4.6.7",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/dsh-plugin-detail": "workspace:*",
     "@deepseek-ai/dsh-timeout": "workspace:*",
-    "hosted-git-info": "^9.0.3"
+    "hosted-git-info": "^10.1.1"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
@@ -112,7 +112,7 @@
     }
   },
   "devDependencies": {
-    "chokidar": "^4.0.3",
+    "chokidar": "^6.0.1",
     "@types/semver": "^7.8.0",
     "@deepseek-ai/dsh-package-manifest": "workspace:*",
     "@deepseek-ai/dsh-agent-loop-testkit": "workspace:*",
@@ -138,7 +138,7 @@
     "@deepseek-ai/dsh-sandbox": "workspace:*",
     "@deepseek-ai/dsh-user-approval": "workspace:*",
     "@deepseek-ai/dsh-client-connection": "workspace:*",
-    "@types/hosted-git-info": "^3.0.5",
+    "@types/hosted-git-info": "^10.1.0",
     "@deepseek-ai/dsh-session-data-persisted": "workspace:*"
   }
 }

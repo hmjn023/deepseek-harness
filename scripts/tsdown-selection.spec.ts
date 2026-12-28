@@ -44,7 +44,7 @@ it('loads all selected local entries for each face without loading other configs
   for (const face of ['host', 'client']) {
     let active = 0
     let completed = 0
-    const bundles = await build({
+    const bundles = (await build({
       // One slot must still allow sibling configs to finish in one workspace.
       hooks: bundleConcurrency(1),
       plugins: [{
@@ -54,7 +54,7 @@ it('loads all selected local entries for each face without loading other configs
       }],
       cwd, configLoader: 'native', env: { DSH_BUILD_FACE: face }, write: false, dts: false, logLevel: 'silent',
       workspace: tsdownWorkspace(cwd, face === 'client', JSON.stringify([selected])),
-    })
+    })).bundles
     expect(completed).toBe(bundles.length)
     expect(bundles.map(bundle => bundle.config.name).sort()).toEqual(face === 'client' ? ['browser', 'loader'] : ['worker'])
   }

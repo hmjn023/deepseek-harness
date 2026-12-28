@@ -10,11 +10,11 @@
  */
 
 import { createRouteDispatcher } from '@deepseek-ai/dsh-http-proxy'
-import type { RequestInit, Response } from 'undici'
+import type { RequestInit } from 'undici'
 import { armRelayH2Guard, runRelayH2Scoped } from './relay-h2-idle.ts'
 
 /** Send one Relay request. */
-export type RelayFetch = (input: string | URL, init?: RequestInit) => Promise<Response>
+export type RelayFetch = (input: string | URL, init?: RequestInit) => Promise<Response | import('undici').Response>
 
 /** Lookup shape the proxy policy resolves from. */
 export type RelayEnvironment = (name: string) => { readonly value: string } | undefined
@@ -56,7 +56,7 @@ export function createRelayTransport(environment: RelayEnvironment = processRela
       // Tests replace the global fetch to stand in for the Relay. Production keeps its private
       // dispatcher even when instrumentation replaces the global, so this branch is test-only.
       if (process.env.NODE_ENV === 'test' && globalThis.fetch !== plainFetch) {
-        return await (globalThis.fetch(input, init as globalThis.RequestInit) as Promise<Response>)
+        return await globalThis.fetch(input, init as globalThis.RequestInit)
       }
       return await runRelayH2Scoped(async () => {
         const { fetch } = await import('undici')
@@ -91,7 +91,7 @@ export function configureRelayFetchEnvironment(lookup: RelayEnvironment): void {
  * @param init - request options.
  * @returns the Relay response.
  */
-export async function relayFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+export async function relayFetch(input: string | URL, init: RequestInit = {}): Promise<Response | import('undici').Response> {
   return await defaultTransport.fetch(input, init)
 }
 

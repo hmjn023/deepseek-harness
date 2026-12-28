@@ -260,7 +260,7 @@ export async function watchClientPlugins(
   const initialBuilds = new Promise<void>((resolve) => { resolveInitialBuilds = resolve })
   const initialized = new WeakSet<object>()
   const readiness: { expectedBuilds?: number; initializedBuilds: number } = { initializedBuilds: 0 }
-  const bundles = await build({
+  const bundles = (await build({
     cwd: root,
     workspace: [...pluginDirs],
     configLoader: 'native',
@@ -279,7 +279,7 @@ export async function watchClientPlugins(
     ...pollInterval !== undefined
       ? { inputOptions: { watch: { watcher: { usePolling: true, pollInterval } } } }
       : {},
-  })
+  })).bundles
   readiness.expectedBuilds = bundles.length
   if (readiness.initializedBuilds >= readiness.expectedBuilds) resolveInitialBuilds?.()
   await initialBuilds

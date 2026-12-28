@@ -43,20 +43,20 @@
     "@deepseek-ai/dsh-error": "workspace:*"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^1.4.0",
+    "@agentclientprotocol/sdk": "^2.16.1",
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-timeout": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "@earendil-works/pi-ai": "^1.11.0",
     "@earendil-works/pi-coding-agent": "^1.11.0",
-    "cross-spawn": "^7.0.6",
-    "undici": "8.12.4",
-    "which": "^2.0.2",
-    "zod": "4.6.6"
+    "cross-spawn": "^8.0.0",
+    "undici": "8.14.1",
+    "which": "^7.0.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@botiverse/oar": "0.67.0",
+    "@botiverse/oar": "0.159.1",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/cordis-plugin-loader": "workspace:~",
     "@deepseek-ai/dsh-agent": "workspace:*",

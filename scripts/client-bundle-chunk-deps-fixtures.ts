@@ -121,7 +121,7 @@ export async function buildChunkDepsFixture(root: string): Promise<BuiltChunkDep
     .find(candidate => candidate.platform === 'browser')
   if (config === undefined) throw /* plain-error: fixture build invariant */ new Error('client config missing')
   let entryMappings: string | undefined
-  const builds = await build({ ...config, cwd: root, config: false, tsconfig: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+  const builds = (await build({ ...config, cwd: root, config: false, tsconfig: false, clean: false, exports: false, report: false, logLevel: 'silent' })).bundles
   for (const bundle of builds) {
     for (const output of bundle.chunks) if (output.type === 'chunk' && output.isEntry) entryMappings = output.map?.mappings
     await bundle[Symbol.asyncDispose]()
@@ -148,7 +148,7 @@ export async function buildProvidedFixture(fixtures: string): Promise<Map<string
   } as const
   const written = new Map<string, Map<string, string>>()
   for (const [name, { directory, config }] of Object.entries(configs)) {
-    const builds = await build({ ...config, cwd: directory, config: false, tsconfig: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    const builds = (await build({ ...config, cwd: directory, config: false, tsconfig: false, clean: false, exports: false, report: false, logLevel: 'silent' })).bundles
     for (const bundle of builds) await bundle[Symbol.asyncDispose]()
     written.set(name, readLibFiles(directory))
   }

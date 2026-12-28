@@ -53,7 +53,7 @@ it('keeps native selection and annotation appearances without loading the PDF.js
   const l10n = pdf.options.l10n!
   expect(l10n.getLanguage()).toBe(document.documentElement.lang)
   expect(l10n.getDirection()).toBe(document.documentElement.dir)
-  await expect(l10n.get('pdfjs-page-landmark', undefined, 'Page')).resolves.toBe('')
+  await expect(l10n.get('pdfjs-page-landmark')).resolves.toBe('')
   await l10n.translate(pdf.container)
   l10n.pause()
   await l10n.translateOnce(pdf.options.viewer)

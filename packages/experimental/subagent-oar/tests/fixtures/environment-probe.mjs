@@ -18,7 +18,8 @@ appendFileSync(process.env.OAR_CAPTURE_PATH, `${JSON.stringify({
   environment: Object.fromEntries(names.map(name => [name, process.env[name] ?? null])),
 })}\n`)
 if (probe) {
-  process.stdout.write('fixture 1.0.0\n')
+  const version = process.env.OAR_FIXTURE_RUNTIME === 'claude' ? '2.1.0 (Claude Code)' : 'codex-cli 1.0.0'
+  process.stdout.write(args.includes('--help') ? 'Usage: codex app-server\n' : version + '\n')
 } else {
   const lines = createInterface({ input: process.stdin })
   const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`)

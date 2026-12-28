@@ -22,6 +22,8 @@ describe('coverage file timing report', () => {
     const reporter = new CoverageFileTimesReporter()
     reporter.onInit({ config: { root, outputFile: { fileTimes: 'times.json' } } })
     const diagnostic: ModuleDiagnostic = {
+      concurrencyId: 1,
+      workerId: 1,
       environmentSetupDuration: 3,
       prepareDuration: 5,
       setupDuration: 7,

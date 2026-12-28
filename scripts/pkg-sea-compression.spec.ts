@@ -70,6 +70,7 @@ function provider(source: string, contents: Buffer, declaredSize = contents.leng
   }
   const loaded = runInNewContext(`(${initializer(source, 'require_sea_vfs_setup')})()`, {
     __commonJS: commonJs,
+    require_vfs: () => ({ MemoryProvider, VirtualFileSystem }),
     require_bootstrap_shared: (): unknown => require(join(pkgRoot, 'prelude/bootstrap-shared.js')),
     require: (name: string): object => {
       if (name === 'node:sea') return {

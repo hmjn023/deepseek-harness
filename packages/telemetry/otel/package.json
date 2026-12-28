@@ -34,13 +34,13 @@
   "dependencies": {
     "@deepseek-ai/schemastery": "workspace:~",
     "@opentelemetry/api": "^1.9.1",
-    "@opentelemetry/api-logs": "0.222.0",
-    "@opentelemetry/otlp-exporter-base": "0.222.0",
-    "@opentelemetry/resources": "2.11.0",
-    "@opentelemetry/sdk-logs": "0.222.0",
-    "@opentelemetry/core": "2.11.0",
-    "@opentelemetry/otlp-transformer": "0.222.0",
-    "got": "^14.6.6"
+    "@opentelemetry/api-logs": "0.223.0",
+    "@opentelemetry/otlp-exporter-base": "0.303.0",
+    "@opentelemetry/resources": "3.2.0",
+    "@opentelemetry/sdk-logs": "3.2.0",
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/otlp-transformer": "0.303.0",
+    "got": "^16.3.2"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
