@@ -11,7 +11,7 @@ import type { SourceProjection, SourceSnapshot } from './source/analysis.ts'
 import type { SourceItem } from './source/model.ts'
 import { FaceModelEmitter } from './emit/emitter.ts'
 import type { ModelEmitResult } from './emit/emitter.ts'
-import type { FaceModel, InvocationModel, TypertFace } from './model/model.ts'
+import type { FaceModel, InvocationModel, TypertFace, WorkspaceModel } from './model/model.ts'
 
 /** One Host invocation and the declarations that implement or expose it in this workspace. */
 export interface SourceRemote {
@@ -134,6 +134,8 @@ export interface WorkspaceTypertGeneratorOptions {
    * `WorkspaceAnalyzerOptions.rejectBuildOutputs`.
    */
   readonly rejectBuildOutputs?: boolean
+  /** Enable deterministic TS6 type enumeration for parity experiments. */
+  readonly stableTypeOrdering?: boolean
 }
 
 /** Discover, analyze, and emit package reflection from independent faces. */
@@ -172,6 +174,19 @@ export class WorkspaceTypertGenerator {
    * @returns one artifact per package face.
    */
   generate(packages?: readonly string[], faces?: readonly TypertFace[]): WorkspaceEmitResult[] {
+    return this.generateWithModel(packages, faces).artifacts
+  }
+
+  /**
+   * Keep the compiler-independent model for differential verification of a generator pass.
+   * @param packages - exact names to emit, or all discovered packages.
+   * @param faces - independent programs to analyze.
+   * @returns the face-wide model and selected artifacts.
+   */
+  generateWithModel(
+    packages?: readonly string[],
+    faces?: readonly TypertFace[],
+  ): { model: WorkspaceModel; artifacts: WorkspaceEmitResult[] } {
     const contributors = this.discover(faces).map(candidate => candidate.package)
     const selected = new Set(packages ?? contributors)
     const workspace = this.analyzer(contributors, faces).analyze()
@@ -188,7 +203,7 @@ export class WorkspaceTypertGenerator {
         artifacts.push(artifact)
       }
     }
-    return artifacts
+    return { model: workspace, artifacts }
   }
 
   /**
@@ -231,6 +246,7 @@ export class WorkspaceTypertGenerator {
       ...(packages === undefined ? {} : { packages }),
       ...(faces === undefined ? {} : { faces }),
       ...(this.options.checkDiagnostics === undefined ? {} : { checkDiagnostics: this.options.checkDiagnostics }),
+      ...(this.options.stableTypeOrdering && { stableTypeOrdering: true }),
       ...(this.options.rejectBuildOutputs === undefined ? {} : { rejectBuildOutputs: this.options.rejectBuildOutputs }),
     })
   }

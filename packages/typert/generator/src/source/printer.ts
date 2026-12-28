@@ -1,5 +1,6 @@
 /** Print authored syntax without confusing source offsets with positions after formatting. */
-import ts from 'typescript'
+import type ts from 'typescript'
+import { syntax } from '../compiler/runtime.ts'
 
 type Targets = Pick<ReadonlyMap<ts.Identifier, string>, 'get'>
 type Span = { start: number; end: number; target: string }
@@ -15,13 +16,13 @@ export function createSourcePrinter(): SourcePrinter {
   const tokens: { node: ts.Identifier; target: string }[] = []
   let selected: Targets
   let marker: string
-  const printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed }, {
+  const printer = syntax.createPrinter({ removeComments: true, newLine: syntax.NewLineKind.LineFeed }, {
     substituteNode(_hint, node) {
-      if (!ts.isIdentifier(node)) return node
+      if (!syntax.isIdentifier(node)) return node
       const target = selected.get(node)
       if (target === undefined) return node
       tokens.push({ node, target })
-      return ts.factory.createIdentifier(marker)
+      return syntax.factory.createIdentifier(marker)
     },
   })
   return (parts, identifiers) => {
@@ -35,7 +36,7 @@ export function createSourcePrinter(): SourcePrinter {
       const source = part.getText()
       while (source.includes(marker)) marker += marker
       tokens.length = 0
-      const printed = printer.printNode(ts.EmitHint.Unspecified, part, part.getSourceFile()).trim()
+      const printed = printer.printNode(syntax.EmitHint.Unspecified, part, part.getSourceFile()).trim()
       let cursor = 0
       for (const { node, target } of tokens) {
         const index = printed.indexOf(marker, cursor)

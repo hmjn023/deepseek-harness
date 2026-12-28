@@ -1,5 +1,6 @@
 /** Written declarations, their documentation and references in the printed signature. */
-import ts from 'typescript'
+import type ts from 'typescript'
+import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 import { sourceFunction } from './access.ts'
 import type { SourceDeclarations } from './declarations.ts'
@@ -25,19 +26,20 @@ type NamedType = ts.ClassLikeDeclaration | ts.InterfaceDeclaration | ts.TypeAlia
  * @returns whether this declaration can supply a named type in a signature.
  */
 export function namedType(node: ts.Node): node is NamedType {
-  return ts.isClassLike(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node)
+  return syntax.isClassLike(node) || syntax.isInterfaceDeclaration(node) || syntax.isTypeAliasDeclaration(node)
+    || syntax.isEnumDeclaration(node)
 }
 
 /** An embedded implementation is not part of a declaration signature. */
 function containsBody(node: ts.Node): boolean {
-  return (ts.isFunctionLike(node) && 'body' in node && node.body !== undefined) || ts.isClassLike(node)
-    || ts.forEachChild(node, containsBody) === true
+  return (syntax.isFunctionLike(node) && 'body' in node && node.body !== undefined) || syntax.isClassLike(node)
+    || syntax.forEachChild(node, containsBody) === true
 }
 
 /** An explicit undefined constituent already documents how to request the default. */
 function includesUndefined(type: ts.TypeNode): boolean {
-  if (ts.isParenthesizedTypeNode(type)) return includesUndefined(type.type)
-  return type.kind === ts.SyntaxKind.UndefinedKeyword || (ts.isUnionTypeNode(type) && type.types.some(includesUndefined))
+  if (syntax.isParenthesizedTypeNode(type)) return includesUndefined(type.type)
+  return type.kind === syntax.SyntaxKind.UndefinedKeyword || (syntax.isUnionTypeNode(type) && type.types.some(includesUndefined))
 }
 
 /**
@@ -70,12 +72,12 @@ export function withTypeLinks(
     const raw = input.checker.getSymbolAtLocation(name)
     if (!raw) return
     const symbol = input.resolveSymbol(raw)
-    const wantType = !query || (symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Enum | ts.SymbolFlags.EnumMember)) !== 0
+    const wantType = !query || (symbol.flags & (syntax.SymbolFlags.Class | syntax.SymbolFlags.Enum | syntax.SymbolFlags.EnumMember)) !== 0
     const targets = wantType ? typeTargets : valueTargets
     if (targets.has(symbol)) return targets.get(symbol)
     let target: SourceItem | undefined
     for (const part of symbol.declarations ?? []) {
-      const declaration = ts.isEnumMember(part) ? part.parent : part
+      const declaration = syntax.isEnumMember(part) ? part.parent : part
       if (namedType(declaration) !== wantType) continue
       const file = declaration.getSourceFile().fileName
       if (/[\\/]node_modules[\\/]/u.test(file) || !input.packageOf(file)) continue
@@ -91,34 +93,34 @@ export function withTypeLinks(
       signatures: new Set(), signature: '', links: [], docs: new Set(), typeRefs: new Set(), valueRefs: new Set(),
     }
     surfaces.set(item.id, surface)
-    if (item.kind === 'member' && !item.owner && (ts.isTypeLiteralNode(node.parent) || ts.isObjectLiteralExpression(node.parent))) {
-      const ancestor = ts.findAncestor(node.parent, parent => nodes.get(parent) !== undefined || ts.isBlock(parent))
+    if (item.kind === 'member' && !item.owner && (syntax.isTypeLiteralNode(node.parent) || syntax.isObjectLiteralExpression(node.parent))) {
+      const ancestor = syntax.findAncestor(node.parent, parent => nodes.get(parent) !== undefined || syntax.isBlock(parent))
       const parent = ancestor && nodes.get(ancestor)
-      if (parent && (ts.isTypeLiteralNode(node.parent) || parent.member === 'property')) surface.parent = parent.id
+      if (parent && (syntax.isTypeLiteralNode(node.parent) || parent.member === 'property')) surface.parent = parent.id
     }
-    for (const doc of ts.getJSDocCommentsAndTags(node)) {
-      if (!ts.isJSDoc(doc)) continue
+    for (const doc of syntax.getJSDocCommentsAndTags(node)) {
+      if (!syntax.isJSDoc(doc)) continue
       const text = doc.getText().slice(3, -2).replace(/^[\t ]*\* ?/gm, '').replaceAll('\r\n', '\n').trim()
       if (text) surface.docs.add(text)
     }
     const visit = (part: ts.Node): void => {
       let name: ts.Node | undefined
-      if (ts.isTypeReferenceNode(part)) name = part.typeName
-      else if (ts.isTypeQueryNode(part)) name = part.exprName
-      else if (ts.isImportTypeNode(part)) name = part.qualifier
-      else if (ts.isExpressionWithTypeArguments(part)) name = part.expression
+      if (syntax.isTypeReferenceNode(part)) name = part.typeName
+      else if (syntax.isTypeQueryNode(part)) name = part.exprName
+      else if (syntax.isImportTypeNode(part)) name = part.qualifier
+      else if (syntax.isExpressionWithTypeArguments(part)) name = part.expression
       if (name) {
-        const target = targetOf(name, ts.isTypeQueryNode(part) || (ts.isImportTypeNode(part) && part.isTypeOf))
+        const target = targetOf(name, syntax.isTypeQueryNode(part) || (syntax.isImportTypeNode(part) && part.isTypeOf))
         if (target?.kind === 'type') {
           surface.typeRefs.add(target.id)
           let token = name
-          if (ts.isQualifiedName(name)) token = name.right
-          else if (ts.isPropertyAccessExpression(name)) token = name.name
-          if (ts.isIdentifier(token)) references.set(token, target.id)
+          if (syntax.isQualifiedName(name)) token = name.right
+          else if (syntax.isPropertyAccessExpression(name)) token = name.name
+          if (syntax.isIdentifier(token)) references.set(token, target.id)
         } else if (target) surface.valueRefs.add(target.id)
       }
-      if (ts.isTypeLiteralNode(part)) for (const member of part.members) index.ref(member)
-      ts.forEachChild(part, visit)
+      if (syntax.isTypeLiteralNode(part)) for (const member of part.members) index.ref(member)
+      syntax.forEachChild(part, visit)
     }
     const add = (...parts: (ts.Node | string)[]): void => {
       for (const part of parts) if (typeof part !== 'string') visit(part)
@@ -139,7 +141,7 @@ export function withTypeLinks(
     const callable = (fn: ts.SignatureDeclaration): void => {
       const parts: (ts.Node | string)[] = [label, ...generics(fn.typeParameters), '(']
       for (const [index, param] of fn.parameters.entries()) {
-        const name = ts.isIdentifier(param.name) ? param.name.text : `arg${String(index)}`
+        const name = syntax.isIdentifier(param.name) ? param.name.text : `arg${String(index)}`
         if (index) parts.push(', ')
         const optional = !param.dotDotDotToken && input.checker.isOptionalParameter(param)
         parts.push(`${param.dotDotDotToken ? '...' : ''}${name}${optional ? '?' : ''}`)
@@ -148,7 +150,8 @@ export function withTypeLinks(
         parts.push(': ')
         // A default before a required argument accepts undefined but still occupies a position.
         if (param.initializer && !optional && !includesUndefined(type)) {
-          if (ts.isFunctionTypeNode(type) || ts.isConstructorTypeNode(type) || ts.isConditionalTypeNode(type)) parts.push('(', type, ')')
+          if (syntax.isFunctionTypeNode(type) || syntax.isConstructorTypeNode(type)
+            || syntax.isConditionalTypeNode(type)) parts.push('(', type, ')')
           else parts.push(type)
           parts.push(' | undefined')
         } else parts.push(type)
@@ -158,31 +161,31 @@ export function withTypeLinks(
       add(...parts)
     }
     const optional = 'questionToken' in node && node.questionToken ? '?' : ''
-    const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined
-    const readonly = modifiers?.some(m => m.kind === ts.SyntaxKind.ReadonlyKeyword)
-    const abstract = modifiers?.some(m => m.kind === ts.SyntaxKind.AbstractKeyword)
-    const name = ts.isClassElement(node) || ts.isTypeElement(node) || ts.isPropertyAssignment(node) ? node.name : undefined
+    const modifiers = syntax.canHaveModifiers(node) ? syntax.getModifiers(node) : undefined
+    const readonly = modifiers?.some(m => m.kind === syntax.SyntaxKind.ReadonlyKeyword)
+    const abstract = modifiers?.some(m => m.kind === syntax.SyntaxKind.AbstractKeyword)
+    const name = syntax.isClassElement(node) || syntax.isTypeElement(node) || syntax.isPropertyAssignment(node) ? node.name : undefined
     // Symbol names omit literal quoting and can include Program-local numbers for computed keys.
     let spelling = item.name
-    if (name && (ts.isStringLiteral(name) || ts.isComputedPropertyName(name))) {
+    if (name && (syntax.isStringLiteral(name) || syntax.isComputedPropertyName(name))) {
       spelling = containsBody(name) ? '<computed>' : print(name)
     }
     let label = `${readonly ? 'readonly ' : ''}${spelling}${optional}`
     if (abstract && item.kind === 'member') {
-      if (ts.isGetAccessorDeclaration(node)) label = `get ${label}`
-      if (ts.isSetAccessorDeclaration(node)) label = `set ${label}`
+      if (syntax.isGetAccessorDeclaration(node)) label = `get ${label}`
+      if (syntax.isSetAccessorDeclaration(node)) label = `set ${label}`
       label = `abstract ${label}`
     }
-    if (ts.isEnumDeclaration(node)) {
-      const prefix = node.modifiers?.some(m => m.kind === ts.SyntaxKind.ConstKeyword) ? 'const ' : ''
+    if (syntax.isEnumDeclaration(node)) {
+      const prefix = node.modifiers?.some(m => m.kind === syntax.SyntaxKind.ConstKeyword) ? 'const ' : ''
       for (const member of node.members) index.ref(member)
       add(`${prefix}enum ${label} { ${node.members.map(enumSignature).join(', ')} }`)
-    } else if (ts.isEnumMember(node)) add(enumSignature(node))
-    else if (ts.isTypeAliasDeclaration(node)) add(`type ${label}`, ...generics(node.typeParameters), ' = ', node.type)
-    else if (ts.isInterfaceDeclaration(node) || ts.isClassLike(node)) {
+    } else if (syntax.isEnumMember(node)) add(enumSignature(node))
+    else if (syntax.isTypeAliasDeclaration(node)) add(`type ${label}`, ...generics(node.typeParameters), ' = ', node.type)
+    else if (syntax.isInterfaceDeclaration(node) || syntax.isClassLike(node)) {
       const heritage: (ts.Node | string)[] = []
       for (const clause of node.heritageClauses ?? []) {
-        heritage.push(clause.token === ts.SyntaxKind.ExtendsKeyword ? ' extends ' : ' implements ')
+        heritage.push(clause.token === syntax.SyntaxKind.ExtendsKeyword ? ' extends ' : ' implements ')
         for (const [index, type] of clause.types.entries()) {
           if (index) heritage.push(', ')
           heritage.push(containsBody(type) ? '<computed>' : type)
@@ -191,18 +194,19 @@ export function withTypeLinks(
       add(`${abstract ? 'abstract ' : ''}${item.form} ${label}`, ...generics(node.typeParameters), ...heritage)
       for (const member of node.members) {
         index.ref(member)
-        if (ts.isConstructorDeclaration(member)) for (const param of member.parameters) index.ref(param)
-        if (ts.isCallSignatureDeclaration(member) || ts.isConstructSignatureDeclaration(member) || ts.isIndexSignatureDeclaration(member)) {
+        if (syntax.isConstructorDeclaration(member)) for (const param of member.parameters) index.ref(param)
+        if (syntax.isCallSignatureDeclaration(member) || syntax.isConstructSignatureDeclaration(member)
+          || syntax.isIndexSignatureDeclaration(member)) {
           add(member)
         }
       }
-    } else if (ts.isFunctionLike(node)) callable(node)
-    else if (ts.isShorthandPropertyAssignment(node)) add(label)
-    else if (ts.isPropertySignature(node) || ts.isPropertyDeclaration(node) || ts.isVariableDeclaration(node)
-      || ts.isParameter(node) || ts.isPropertyAssignment(node)) {
-      if (!ts.isPropertyAssignment(node) && node.type) add(`${label}: `, node.type)
+    } else if (syntax.isFunctionLike(node)) callable(node)
+    else if (syntax.isShorthandPropertyAssignment(node)) add(label)
+    else if (syntax.isPropertySignature(node) || syntax.isPropertyDeclaration(node) || syntax.isVariableDeclaration(node)
+      || syntax.isParameter(node) || syntax.isPropertyAssignment(node)) {
+      if (!syntax.isPropertyAssignment(node) && node.type) add(`${label}: `, node.type)
       else {
-        const value = !ts.isPropertySignature(node) && sourceFunction(node.initializer)
+        const value = !syntax.isPropertySignature(node) && sourceFunction(node.initializer)
         if (value) callable(value)
         else add(label)
       }

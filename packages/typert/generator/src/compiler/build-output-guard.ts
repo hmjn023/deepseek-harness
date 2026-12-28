@@ -10,7 +10,8 @@
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import ts from 'typescript'
+import type ts from 'typescript'
+import { syntax, nativeHost } from './runtime.ts'
 
 /** One program file that a workspace package's `lib/` holds, with the imports that load it. */
 export interface BuildOutputLoad {
@@ -57,8 +58,9 @@ export function findBuildOutputLoads(
   const options = program.getCompilerOptions()
   for (const sourceFile of program.getSourceFiles()) {
     if (!classifier.isWorkspaceFile(sourceFile.fileName) || classifier.isBuildOutput(sourceFile)) continue
-    for (const { fileName: specifier } of ts.preProcessFile(sourceFile.text, true, true).importedFiles) {
-      const resolved = ts.resolveModuleName(specifier, sourceFile.fileName, options, host).resolvedModule
+    for (const { fileName: specifier } of nativeHost?.imports(sourceFile)
+      ?? syntax.preProcessFile(sourceFile.text, true, true).importedFiles) {
+      const resolved = syntax.resolveModuleName(specifier, sourceFile.fileName, options, host).resolvedModule
       const importers = resolved === undefined ? undefined : outputs.get(classifier.canonical(resolved.resolvedFileName))
       importers?.push({ file: classifier.display(sourceFile.fileName), specifier })
     }
@@ -99,14 +101,14 @@ export function findUnresolvedWorkspaceImports(
 ): UnresolvedWorkspaceImport[] {
   const classifier = new BuildOutputClassifier(root, virtual)
   const options = program.getCompilerOptions()
-  const cache = ts.createModuleResolutionCache(root, file => file, options)
+  const cache = syntax.createModuleResolutionCache(root, file => file, options)
   const found: UnresolvedWorkspaceImport[] = []
   for (const sourceFile of program.getSourceFiles()) {
     if (!classifier.isWorkspaceFile(sourceFile.fileName) || classifier.isBuildOutput(sourceFile)) continue
-    for (const reference of ts.preProcessFile(sourceFile.text, true, true).importedFiles) {
+    for (const reference of nativeHost?.imports(sourceFile) ?? syntax.preProcessFile(sourceFile.text, true, true).importedFiles) {
       const specifier = reference.fileName
       if (specifier.startsWith('.') || isAbsolute(specifier) || specifier.includes(':')) continue
-      if (ts.resolveModuleName(specifier, sourceFile.fileName, options, host, cache).resolvedModule !== undefined) continue
+      if (syntax.resolveModuleName(specifier, sourceFile.fileName, options, host, cache).resolvedModule !== undefined) continue
       const packageRoot = classifier.linkedWorkspacePackage(sourceFile.fileName, packageNameOf(specifier))
       if (packageRoot === undefined || resolvesAmbientModule(program, sourceFile, reference)) continue
       const source = exportSource(packageRoot, specifier)
@@ -124,10 +126,10 @@ export function findUnresolvedWorkspaceImports(
 function resolvesAmbientModule(program: ts.Program, file: ts.SourceFile, reference: ts.FileReference): boolean {
   function visit(node: ts.Node): boolean | undefined {
     if (reference.pos < node.pos || reference.pos >= node.end) return undefined
-    if (ts.isStringLiteralLike(node) && node.text === reference.fileName) {
-      return program.getTypeChecker().getSymbolAtLocation(node)?.declarations?.some(ts.isModuleDeclaration)
+    if (syntax.isStringLiteralLike(node) && node.text === reference.fileName) {
+      return program.getTypeChecker().getSymbolAtLocation(node)?.declarations?.some(syntax.isModuleDeclaration)
     }
-    return ts.forEachChild(node, visit)
+    return syntax.forEachChild(node, visit)
   }
   return visit(file) === true
 }

@@ -8,7 +8,8 @@
 
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
-import ts from 'typescript'
+import type ts from 'typescript'
+import { syntax, nativeHost } from './runtime.ts'
 import { findBuildOutputLoads, findUnresolvedWorkspaceImports } from './build-output-guard.ts'
 import type { BuildOutputLoad, UnresolvedWorkspaceImport } from './build-output-guard.ts'
 import { analyzeSourceFace, type SourceProjection, type SourceSnapshot } from '../source/analysis.ts'
@@ -98,6 +99,8 @@ export interface WorkspaceAnalyzerOptions {
    * declarations supplied to this analysis are not disk outputs.
    */
   readonly rejectBuildOutputs?: boolean
+  /** Enable deterministic TS6 type enumeration for parity experiments. */
+  readonly stableTypeOrdering?: boolean
 }
 
 /** A borrowed compiler face. Readers finish synchronously and return data, not compiler objects. */
@@ -232,7 +235,7 @@ interface FaceProgramHost {
 }
 
 function resolutionCacheFor(host: ts.CompilerHost, options: ts.CompilerOptions): ts.ModuleResolutionCache {
-  return ts.createModuleResolutionCache(host.getCurrentDirectory(), file => host.getCanonicalFileName(file), options)
+  return syntax.createModuleResolutionCache(host.getCurrentDirectory(), file => host.getCanonicalFileName(file), options)
 }
 
 /**
@@ -315,7 +318,7 @@ export class WorkspaceCaches {
   programHost(face: TypertFace, options: ts.CompilerOptions): ts.CompilerHost {
     let entry = this.hosts.get(face)
     if (entry === undefined) {
-      const host = ts.createCompilerHost(options)
+      const host = syntax.createCompilerHost(options)
       const files = new Map<string, ts.SourceFile | undefined>()
       const resolutionCache = resolutionCacheFor(host, options)
       const base = host.getSourceFile.bind(host)
@@ -368,7 +371,7 @@ export class WorkspaceAnalyzer {
   private readonly options: Required<Pick<
     WorkspaceAnalyzerOptions,
     'root' | 'hostConfig' | 'clientConfig' | 'faces' | 'checkDiagnostics' | 'mode' | 'rejectBuildOutputs'
-  >> & Pick<WorkspaceAnalyzerOptions, 'packages'>
+  >> & Pick<WorkspaceAnalyzerOptions, 'packages' | 'stableTypeOrdering'>
   private queuedEdit: SourceEdit | undefined
   private readonly crossFaceLinks = new Map<string, CrossFaceLink>()
   private readonly checkedProjects = new Set<string>()
@@ -383,6 +386,7 @@ export class WorkspaceAnalyzer {
       faces: options.faces ?? ['host', 'client'],
       checkDiagnostics: options.checkDiagnostics ?? true,
       mode: options.mode ?? 'check',
+      ...(options.stableTypeOrdering && { stableTypeOrdering: true }),
       rejectBuildOutputs: options.rejectBuildOutputs ?? false,
       ...(options.packages === undefined ? {} : { packages: options.packages }),
     }
@@ -408,7 +412,9 @@ export class WorkspaceAnalyzer {
         if (this.options.checkDiagnostics) {
           for (const registration of registrations) this.checkProject(registration)
         }
-        const { host, program } = this.openProgram(face, registrations.flatMap(registration => registration.config.parsed.fileNames))
+        const { host, program } = this.openProgram(
+          face, registrations.flatMap(registration => registration.config.parsed.fileNames),
+        )
         faces.push(new FaceAnalyzer({
           root: this.options.root,
           face,
@@ -491,14 +497,26 @@ export class WorkspaceAnalyzer {
   private openProgram(face: TypertFace, roots: readonly string[], overlay?: ReadonlyMap<string, string>) {
     const aggregate = this.caches.aggregate(resolve(this.options.root, face === 'host' ? this.options.hostConfig : this.options.clientConfig))
     const rootNames = [...new Set(roots)]
-    const options = { ...aggregate.options, composite: false, incremental: false, noEmit: true }
+    const options = {
+      ...aggregate.options, composite: false, incremental: false, noEmit: true,
+      ...(this.options.stableTypeOrdering && { stableTypeOrdering: true }),
+    }
+    if (nativeHost) {
+      const { host, program } = nativeHost.open(rootNames, options)
+      if (this.options.rejectBuildOutputs) {
+        rejectBuildOutputLoads(face, this.options.root, aggregate.path,
+          findBuildOutputLoads(program, this.options.root, host),
+          findUnresolvedWorkspaceImports(program, this.options.root, host))
+      }
+      return { host, program, declarations: new Set<ts.SourceFile>() }
+    }
     const base = this.caches.programHost(face, options)
     const virtual = new Map<string, ts.SourceFile>()
     let host = base
     if (overlay?.size) {
       for (const [file, text] of overlay) {
         const path = resolve(this.options.root, file)
-        virtual.set(path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true))
+        virtual.set(path, syntax.createSourceFile(path, text, syntax.ScriptTarget.Latest, true))
       }
       rootNames.push(...virtual.keys())
       const names = new Set([...virtual.keys()].map(file => basename(file)))
@@ -521,7 +539,7 @@ export class WorkspaceAnalyzer {
         realpath: file => generated(file)?.fileName ?? base.realpath?.(file) ?? file,
       }
     }
-    const program = ts.createProgram({ rootNames, options, host })
+    const program = syntax.createProgram({ rootNames, options, host })
     const declarations = new Set(virtual.values())
     if (this.options.rejectBuildOutputs) {
       rejectBuildOutputLoads(
@@ -607,21 +625,21 @@ export class WorkspaceAnalyzer {
           || !isWithin(realPath(file), join(registration.root, 'src'))
           || !/\.(?:cts|mts|ts)$/.test(file)
         ) continue
-        const sourceFile = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+        const sourceFile = syntax.createSourceFile(file, readFileSync(file, 'utf8'), syntax.ScriptTarget.Latest, true)
         for (const statement of sourceFile.statements) {
           if (!isTypeDeclaration(statement)
             || statement.name === undefined
-            || !hasModifier(statement, ts.SyntaxKind.ExportKeyword)) continue
+            || !hasModifier(statement, syntax.SyntaxKind.ExportKeyword)) continue
           const position = sourceFile.getLineAndCharacterOfPosition(statement.getStart(sourceFile))
           declarations.push({
             face: registration.face,
             package: registration.name,
             name: statement.name.text,
-            kind: ts.isClassDeclaration(statement)
+            kind: syntax.isClassDeclaration(statement)
               ? 'class'
-              : ts.isInterfaceDeclaration(statement)
+              : syntax.isInterfaceDeclaration(statement)
                 ? 'interface'
-                : ts.isTypeAliasDeclaration(statement)
+                : syntax.isTypeAliasDeclaration(statement)
                   ? 'alias'
                   : 'enum',
             location: {
@@ -719,14 +737,15 @@ export class WorkspaceAnalyzer {
       const source = readFileSync(file, 'utf8')
       // Skip the AST only when no marker in sourceFileHasSurface can occur.
       // Escapes can hide identifier and module names. Always follow imports.
+      const tree = nativeHost && syntax.createSourceFile(file, source, syntax.ScriptTarget.Latest, true)
       if (/typert|Remote|\\/.test(source) || (source.includes('cordis') && /Context|Events/.test(source))) {
-        if (sourceFileHasSurface(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true))) return true
+        if (sourceFileHasSurface(tree ?? syntax.createSourceFile(file, source, syntax.ScriptTarget.Latest, true))) return true
       }
-      for (const imported of ts.preProcessFile(source).importedFiles) {
+      for (const imported of tree && nativeHost ? nativeHost.imports(tree) : syntax.preProcessFile(source).importedFiles) {
         const options = registration.config.parsed.options
-        cache ??= ts.createModuleResolutionCache(ts.sys.getCurrentDirectory(), name => ts.sys.useCaseSensitiveFileNames
+        cache ??= syntax.createModuleResolutionCache(syntax.sys.getCurrentDirectory(), name => syntax.sys.useCaseSensitiveFileNames
           ? name : name.toLowerCase(), options)
-        const resolved = ts.resolveModuleName(imported.fileName, file, options, ts.sys, cache).resolvedModule
+        const resolved = syntax.resolveModuleName(imported.fileName, file, options, syntax.sys, cache).resolvedModule
         if (resolved !== undefined && isWithin(resolved.resolvedFileName, registration.root)) {
           queue.push(resolved.resolvedFileName)
         }
@@ -738,7 +757,7 @@ export class WorkspaceAnalyzer {
   private checkProject(registration: PackageRegistration): void {
     if (this.checkedProjects.has(registration.config.path)) return
     this.checkedProjects.add(registration.config.path)
-    const program = ts.createProgram({
+    const program = syntax.createProgram({
       rootNames: registration.config.parsed.fileNames,
       options: {
         ...registration.config.parsed.options,
@@ -876,8 +895,8 @@ class FaceAnalyzer {
         const dependency = externalDeclarationPath(source.fileName)
         if (!dependency && this.packageNameForFile(source.fileName) !== '<external>') return this.symbolId(resolved)
         // Globally merged library declarations can move between TypeScript and ambient type packages.
-        const owner = ts.isExternalModule(source) ? dependency ?? 'module' : 'global'
-        const name = resolved.declarations?.some(ts.isSourceFile) ? 'module' : resolved.name
+        const owner = syntax.isExternalModule(source) ? dependency ?? 'module' : 'global'
+        const name = resolved.declarations?.some(syntax.isSourceFile) ? 'module' : resolved.name
         return `external:${owner}#${name}`
       },
       exportsAt: (file) => {
@@ -916,13 +935,13 @@ class FaceAnalyzer {
 
     for (const sourceFile of reachable) {
       for (const statement of sourceFile.statements) {
-        if (!ts.isModuleDeclaration(statement)
-          || !ts.isStringLiteral(statement.name)
+        if (!syntax.isModuleDeclaration(statement)
+          || !syntax.isStringLiteral(statement.name)
           || statement.name.text !== '@deepseek-ai/cordis'
           || statement.body === undefined
-          || !ts.isModuleBlock(statement.body)) continue
+          || !syntax.isModuleBlock(statement.body)) continue
         for (const member of statement.body.statements) {
-          if (!ts.isInterfaceDeclaration(member)) continue
+          if (!syntax.isInterfaceDeclaration(member)) continue
           if (member.name.text === 'Context') {
             services.push(...this.collectServices(member, records))
           } else if (member.name.text === 'Events') {
@@ -1035,16 +1054,16 @@ class FaceAnalyzer {
     const entryFiles = uniqueBy(records, record => record.sourceFile.fileName).map(record => record.sourceFile)
     for (const sourceFile of this.reachableFiles(registration, entryFiles)) {
       for (const statement of sourceFile.statements) {
-        if (!ts.isExportDeclaration(statement)
+        if (!syntax.isExportDeclaration(statement)
           || statement.moduleSpecifier === undefined
-          || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+          || !syntax.isStringLiteral(statement.moduleSpecifier)) continue
         const module = moduleIdentity(statement.moduleSpecifier.text)
         if (module === undefined) continue
         const toFace = this.allRegistrations
           .find(candidate => candidate.name === module.package && candidate.face !== this.face)?.face
         if (toFace === undefined) continue
 
-        if (statement.exportClause !== undefined && ts.isNamespaceExport(statement.exportClause)) {
+        if (statement.exportClause !== undefined && syntax.isNamespaceExport(statement.exportClause)) {
           const namespace = this.resolveSymbol(
             this.checker.getSymbolAtLocation(statement.exportClause.name) as ts.Symbol,
           )
@@ -1095,9 +1114,9 @@ class FaceAnalyzer {
       if (reachable.has(fileName) || !isWithin(fileName, registration.root)) continue
       reachable.set(fileName, sourceFile)
       for (const statement of sourceFile.statements) {
-        if ((!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement))
+        if ((!syntax.isImportDeclaration(statement) && !syntax.isExportDeclaration(statement))
           || statement.moduleSpecifier === undefined
-          || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+          || !syntax.isStringLiteral(statement.moduleSpecifier)) continue
         const resolvedPath = this.resolveImport(statement.moduleSpecifier.text, sourceFile.fileName)
         if (resolvedPath === undefined || !isWithin(resolvedPath, registration.root)) continue
         const imported = this.sourceFiles.get(resolvedPath)
@@ -1108,7 +1127,7 @@ class FaceAnalyzer {
   }
 
   private resolveImport(specifier: string, fromFile: string): string | undefined {
-    const resolved = ts.resolveModuleName(
+    const resolved = syntax.resolveModuleName(
       specifier,
       fromFile,
       this.program.getCompilerOptions(),
@@ -1157,9 +1176,9 @@ class FaceAnalyzer {
     const explicit: ForwardedExport[] = []
     const stars: ForwardedExport[] = []
     for (const statement of sourceFile.statements) {
-      if (!ts.isExportDeclaration(statement)
+      if (!syntax.isExportDeclaration(statement)
         || (statement.exportClause === undefined && statement.moduleSpecifier === undefined)
-        || (statement.exportClause !== undefined && ts.isNamespaceExport(statement.exportClause))) continue
+        || (statement.exportClause !== undefined && syntax.isNamespaceExport(statement.exportClause))) continue
       if (statement.exportClause === undefined) {
         const specifier = (statement.moduleSpecifier as ts.StringLiteral).text
         const exported = this.moduleExports(statement.moduleSpecifier as ts.StringLiteral)
@@ -1192,15 +1211,15 @@ class FaceAnalyzer {
     }
     const result: ServiceModel[] = []
     for (const member of context.members) {
-      if (!ts.isPropertySignature(member) || member.type === undefined) continue
+      if (!syntax.isPropertySignature(member) || member.type === undefined) continue
       // An OPTIONAL key is not a service: `X | undefined` and `key?: X` both mark
       // a value the launcher or boot code installs before the tree mounts (a root
       // accessor, an environment snapshot), which no plugin provides and no
       // consumer can reach with `inject`. Describing one as a service would answer
       // "add the plugin that provides it" for a key where no such plugin exists.
-      if (member.questionToken !== undefined
-        || (ts.isUnionTypeNode(member.type)
-          && member.type.types.some(node => node.kind === ts.SyntaxKind.UndefinedKeyword))) continue
+      if (hasQuestionToken(member)
+        || (syntax.isUnionTypeNode(member.type)
+          && member.type.types.some(node => node.kind === syntax.SyntaxKind.UndefinedKeyword))) continue
       const authoredSymbol = this.symbolAtType(member.type)
       if (authoredSymbol === undefined) continue
       const authoredSymbolId = this.symbolId(authoredSymbol)
@@ -1211,7 +1230,7 @@ class FaceAnalyzer {
       let symbol = authoredSymbol
       let declaration = preferredDeclaration(symbol)
       const aliases = new Set<ts.Symbol>()
-      while (declaration !== undefined && ts.isTypeAliasDeclaration(declaration)) {
+      while (declaration !== undefined && syntax.isTypeAliasDeclaration(declaration)) {
         if (aliases.has(symbol)) break
         aliases.add(symbol)
         const target = this.symbolAtType(declaration.type)
@@ -1219,7 +1238,7 @@ class FaceAnalyzer {
         symbol = target
         declaration = preferredDeclaration(symbol)
       }
-      if (declaration === undefined || (!ts.isClassDeclaration(declaration) && !ts.isInterfaceDeclaration(declaration))) {
+      if (declaration === undefined || (!syntax.isClassDeclaration(declaration) && !syntax.isInterfaceDeclaration(declaration))) {
         this.fail(member, `service ${memberName(member.name)} does not resolve to an exported class or interface`)
       }
       const memberOwner = this.registrationForFile(member.getSourceFile().fileName)
@@ -1248,11 +1267,11 @@ class FaceAnalyzer {
     for (const record of records) {
       const tag = typertServiceTag(record.declaration)
       if (tag === undefined) continue
-      const words = (ts.getTextOfJSDocComment(tag.comment) ?? '').trim().split(/\s+/)
+      const words = (syntax.getTextOfJSDocComment(tag.comment) ?? '').trim().split(/\s+/)
       if (words.length !== 2 || !isRemoteSegment(words[1] ?? '')) {
         this.fail(tag, '@typert service requires exactly one nonempty Cordis service key without "/"')
       }
-      if (!ts.isClassDeclaration(record.declaration)) {
+      if (!syntax.isClassDeclaration(record.declaration)) {
         this.fail(record.declaration, '@typert service requires an exported class')
       }
       const symbol = this.resolveSymbol(record.symbol)
@@ -1279,11 +1298,11 @@ class FaceAnalyzer {
     const result: InvocationModel[] = []
     for (const sourceFile of reachable) {
       for (const statement of sourceFile.statements) {
-        if (!ts.isClassDeclaration(statement)) continue
+        if (!syntax.isClassDeclaration(statement)) continue
         const marked = statement.members.flatMap((member) => {
           const invocation = this.remoteMarker(member)
           if (invocation === undefined) return []
-          if (!ts.isMethodDeclaration(member)) {
+          if (!syntax.isMethodDeclaration(member)) {
             this.fail(member, 'Remote decorators require a public instance method')
           }
           return [{ method: member, invocation }]
@@ -1313,13 +1332,13 @@ class FaceAnalyzer {
       | { readonly kind: 'direct'; readonly exportName?: string; readonly mode?: 'stream' }
       | { readonly kind: 'context'; readonly context: string; readonly exportName?: string },
   ): InvocationModel {
-    if (visibilityOf(method) !== 'public' || hasModifier(method, ts.SyntaxKind.StaticKeyword)) {
+    if (visibilityOf(method) !== 'public' || hasModifier(method, syntax.SyntaxKind.StaticKeyword)) {
       this.fail(method, 'Remote decorators require a public instance method')
     }
-    if (hasModifier(method, ts.SyntaxKind.AbstractKeyword) || method.body === undefined) {
+    if (hasModifier(method, syntax.SyntaxKind.AbstractKeyword) || method.body === undefined) {
       this.fail(method, 'Remote methods must have a concrete implementation')
     }
-    if (!ts.isIdentifier(method.name)) {
+    if (!syntax.isIdentifier(method.name)) {
       this.fail(method, 'Remote method names must be identifiers')
     }
     if ((method.typeParameters?.length ?? 0) > 0) {
@@ -1335,13 +1354,13 @@ class FaceAnalyzer {
     let cancellation: InvocationModel['cancellation']
     const wires = new Set<string>()
     for (const [parameterIndex, parameter] of method.parameters.entries()) {
-      if (!ts.isIdentifier(parameter.name)) {
+      if (!syntax.isIdentifier(parameter.name)) {
         this.fail(parameter, 'Remote parameters must use identifier bindings')
       }
       if (parameter.dotDotDotToken !== undefined) this.fail(parameter, 'Remote parameters cannot be rest parameters')
       if (parameter.initializer !== undefined) this.fail(parameter, 'Remote parameters cannot have default values')
       if (parameter.name.text === 'this') this.fail(parameter, 'Remote methods cannot declare an explicit this parameter')
-      const optional = parameter.questionToken !== undefined
+      const optional = hasQuestionToken(parameter)
       const authoredType = this.requiredType(parameter, parameter.type, 'parameter')
       const cancellationName = parameter.name.text === 'signal'
       const cancellationType = this.isGlobalAbortSignal(authoredType)
@@ -1490,17 +1509,17 @@ class FaceAnalyzer {
 
   private gatewayFieldBinding(declaration: ts.ClassDeclaration): GatewayBinding | undefined {
     const candidates = declaration.members.filter((member): member is ts.PropertyDeclaration =>
-      ts.isPropertyDeclaration(member) && memberName(member.name) === 'typertRemote')
+      syntax.isPropertyDeclaration(member) && memberName(member.name) === 'typertRemote')
     const [property, duplicate] = candidates
     if (property === undefined) return undefined
     if (duplicate !== undefined) this.fail(duplicate, 'Service has more than one typertGateway field')
     if (visibilityOf(property) !== 'public'
-      || hasModifier(property, ts.SyntaxKind.StaticKeyword)
-      || !hasModifier(property, ts.SyntaxKind.ReadonlyKeyword)) {
+      || hasModifier(property, syntax.SyntaxKind.StaticKeyword)
+      || !hasModifier(property, syntax.SyntaxKind.ReadonlyKeyword)) {
       this.fail(property, 'typertGateway must be a public readonly instance field')
     }
     if (property.initializer === undefined
-      || !ts.isCallExpression(property.initializer)
+      || !syntax.isCallExpression(property.initializer)
       || !this.isTypeMetaSymbol(property.initializer.expression, 'bindTypertRemote')) {
       this.fail(property, 'typertGateway must call bindTypertRemote()')
     }
@@ -1508,7 +1527,7 @@ class FaceAnalyzer {
     if (call.arguments.length < 2 || call.arguments.length > 3) {
       this.fail(call, 'bindTypertRemote() requires this, service key, and an optional options object')
     }
-    if (call.arguments[0]?.kind !== ts.SyntaxKind.ThisKeyword) {
+    if (call.arguments[0]?.kind !== syntax.SyntaxKind.ThisKeyword) {
       this.fail(call.arguments[0] ?? call, 'bindTypertRemote() first argument must be this')
     }
     return this.gatewayBindingArguments(call, property)
@@ -1516,18 +1535,18 @@ class FaceAnalyzer {
 
   private gatewayServiceBinding(declaration: ts.ClassDeclaration): GatewayBinding | undefined {
     const heritage = (declaration.heritageClauses ?? [])
-      .filter(clause => clause.token === ts.SyntaxKind.ExtendsKeyword)
+      .filter(clause => clause.token === syntax.SyntaxKind.ExtendsKeyword)
       .flatMap(clause => [...clause.types])
       .find(type => this.isTypeMetaSymbol(type.expression, 'TypertRemoteService'))
     if (heritage === undefined) return undefined
 
-    const constructor = declaration.members.find(ts.isConstructorDeclaration)
+    const constructor = declaration.members.find(syntax.isConstructorDeclaration)
     if (constructor?.body === undefined) {
       this.fail(heritage, 'TypertRemoteService subclasses must declare a constructor with super(ctx, serviceKey)')
     }
     const call = constructor.body.statements.flatMap((statement) => {
-      if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression)) return []
-      return statement.expression.expression.kind === ts.SyntaxKind.SuperKeyword ? [statement.expression] : []
+      if (!syntax.isExpressionStatement(statement) || !syntax.isCallExpression(statement.expression)) return []
+      return statement.expression.expression.kind === syntax.SyntaxKind.SuperKeyword ? [statement.expression] : []
     })[0]
     if (call === undefined) {
       this.fail(constructor, 'TypertRemoteService constructor must call super(ctx, serviceKey) directly')
@@ -1546,11 +1565,11 @@ class FaceAnalyzer {
     let namespace = service
     const options = call.arguments[2]
     if (options !== undefined) {
-      if (!ts.isObjectLiteralExpression(options)) {
+      if (!syntax.isObjectLiteralExpression(options)) {
         this.fail(options, 'bindTypertRemote() options must be an object literal')
       }
       for (const propertyOption of options.properties) {
-        if (!ts.isPropertyAssignment(propertyOption)
+        if (!syntax.isPropertyAssignment(propertyOption)
           || memberName(propertyOption.name) !== 'namespace') {
           this.fail(propertyOption, 'bindTypertRemote() only supports a namespace option')
         }
@@ -1574,12 +1593,12 @@ class FaceAnalyzer {
       | { readonly kind: 'direct'; readonly exportName?: string; readonly mode?: 'stream' }
       | { readonly kind: 'context'; readonly context: string; readonly exportName?: string }
       | undefined
-    for (const decorator of ts.canHaveDecorators(member) ? ts.getDecorators(member) ?? [] : []) {
+    for (const decorator of syntax.canHaveDecorators(member) ? syntax.getDecorators(member) ?? [] : []) {
       const expression = decorator.expression
       let marker: typeof found
       if (this.isTypeMetaSymbol(expression, 'Remote')) {
         marker = { kind: 'direct' }
-      } else if (ts.isCallExpression(expression)
+      } else if (syntax.isCallExpression(expression)
         && this.isTypeMetaSymbol(expression.expression, 'Remote')) {
         if (expression.arguments.length !== 1) this.fail(expression, 'Remote() requires one name or options object')
         const argument = expression.arguments[0]
@@ -1593,7 +1612,7 @@ class FaceAnalyzer {
         } else {
           marker = { kind: 'direct', ...this.remoteOptions(argument, 'Remote') }
         }
-      } else if (ts.isCallExpression(expression)
+      } else if (syntax.isCallExpression(expression)
         && this.isTypeMetaSymbol(expression.expression, 'RemoteScope')) {
         if (expression.arguments.length < 1 || expression.arguments.length > 2) {
           this.fail(expression, 'RemoteScope() requires a Context key and an optional exported method name or options object')
@@ -1634,10 +1653,10 @@ class FaceAnalyzer {
     const requirement = decorator === 'Remote'
       ? 'Remote() options require name, mode: "stream", or resources'
       : 'RemoteScope() options require name or resources'
-    if (!ts.isObjectLiteralExpression(argument) || argument.properties.length === 0) this.fail(argument, requirement)
+    if (!syntax.isObjectLiteralExpression(argument) || argument.properties.length === 0) this.fail(argument, requirement)
     let options: { readonly exportName?: string; readonly mode?: 'stream' } = {}
     for (const property of argument.properties) {
-      if (!ts.isPropertyAssignment(property)) this.fail(property, `${decorator}() options must use named values`)
+      if (!syntax.isPropertyAssignment(property)) this.fail(property, `${decorator}() options must use named values`)
       const name = memberName(property.name)
       if (decorator === 'Remote' && name === 'mode' && stringLiteralValue(property.initializer) === 'stream') {
         options = { ...options, mode: 'stream' }
@@ -1663,7 +1682,7 @@ class FaceAnalyzer {
     mode?: 'stream',
   ): { readonly result: ts.TypeNode; readonly uplink?: ts.TypeNode } {
     const authored = this.requiredType(method, method.type, 'return')
-    if (ts.isTypeReferenceNode(authored)) {
+    if (syntax.isTypeReferenceNode(authored)) {
       const symbol = this.checker.getSymbolAtLocation(authored.typeName)
       const resolved = symbol === undefined ? undefined : this.resolveSymbol(symbol)
       const declaration = resolved === undefined ? undefined : preferredDeclaration(resolved)
@@ -1688,7 +1707,7 @@ class FaceAnalyzer {
   }
 
   private isNeverType(type: ts.TypeNode): boolean {
-    return (this.checker.getTypeFromTypeNode(type).flags & ts.TypeFlags.Never) !== 0
+    return (this.checker.getTypeFromTypeNode(type).flags & syntax.TypeFlags.Never) !== 0
   }
 
   private isGlobalAbortSignal(type: ts.TypeNode): boolean {
@@ -1703,12 +1722,12 @@ class FaceAnalyzer {
     const byKey = new Map<string, StaticLookupDeclaration>()
     const byHost = new Map<SymbolId, StaticLookupDeclaration>()
     for (const declaration of this.typeMetaMapMembers('TypertLookupMap')) {
-      if (!ts.isPropertySignature(declaration) || declaration.type === undefined) {
+      if (!syntax.isPropertySignature(declaration) || declaration.type === undefined) {
         this.fail(declaration, 'TypertLookupMap entries must be required properties')
       }
       const key = memberName(declaration.name)
       if (!isRemoteSegment(key)) this.fail(declaration.name, 'TypertLookupMap key must contain only RPC endpoint segment characters')
-      if (!ts.isTypeReferenceNode(declaration.type)
+      if (!syntax.isTypeReferenceNode(declaration.type)
         || !this.isTypeMetaSymbol(declaration.type.typeName, 'TypertLookup')
         || declaration.type.typeArguments?.length !== 2) {
         this.fail(declaration.type, 'TypertLookupMap values must be TypertLookup<Host, Wire>')
@@ -1739,12 +1758,12 @@ class FaceAnalyzer {
     if (this.staticContexts !== undefined) return this.staticContexts
     const result = new Map<string, StaticContextDeclaration>()
     for (const declaration of this.typeMetaMapMembers('TypertContextMap')) {
-      if (!ts.isPropertySignature(declaration) || declaration.type === undefined) {
+      if (!syntax.isPropertySignature(declaration) || declaration.type === undefined) {
         this.fail(declaration, 'TypertContextMap entries must be required properties')
       }
       const key = memberName(declaration.name)
       if (!isRemoteSegment(key)) this.fail(declaration.name, 'TypertContextMap key must contain only RPC endpoint segment characters')
-      if (!ts.isTypeReferenceNode(declaration.type)
+      if (!syntax.isTypeReferenceNode(declaration.type)
         || !this.isTypeMetaSymbol(declaration.type.typeName, 'TypertContext')
         || declaration.type.typeArguments?.length !== 1) {
         this.fail(declaration.type, 'TypertContextMap values must be TypertContext<Wire>')
@@ -1766,13 +1785,13 @@ class FaceAnalyzer {
     const result: ts.TypeElement[] = []
     for (const sourceFile of this.program.getSourceFiles()) {
       for (const statement of sourceFile.statements) {
-        if (!ts.isModuleDeclaration(statement)
-          || !ts.isStringLiteral(statement.name)
+        if (!syntax.isModuleDeclaration(statement)
+          || !syntax.isStringLiteral(statement.name)
           || statement.name.text !== '@deepseek-ai/dsh-typert-protocol'
           || statement.body === undefined
-          || !ts.isModuleBlock(statement.body)) continue
+          || !syntax.isModuleBlock(statement.body)) continue
         for (const nested of statement.body.statements) {
-          if (ts.isInterfaceDeclaration(nested) && nested.name.text === name) result.push(...nested.members)
+          if (syntax.isInterfaceDeclaration(nested) && nested.name.text === name) result.push(...nested.members)
         }
       }
     }
@@ -1792,15 +1811,15 @@ class FaceAnalyzer {
     // An optional parameter's authored node carries no `undefined`; the codec
     // still has to accept the omitted wire field the consumer sends.
     const resolvedType = optional
-      ? this.checker.getNullableType(declaredType, ts.TypeFlags.Undefined)
+      ? this.checker.getNullableType(declaredType, syntax.TypeFlags.Undefined)
       : declaredType
     const codecType = this.resolvedRemoteCodecType(authoredType, resolvedType, topLevelAbsence, allowBytes)
     const acceptsUndefined = topLevelAbsence !== 'reject' && this.includesRemoteAbsence(resolvedType)
     const rootSymbol = this.namedWorkspaceType(authoredType)
     const imports = new Map<SymbolId, RemoteTypeImportModel>()
     const visit = (node: ts.Node): void => {
-      if ((ts.isTypeReferenceNode(node) || ts.isImportTypeNode(node))) {
-        const symbol = ts.isTypeReferenceNode(node)
+      if ((syntax.isTypeReferenceNode(node) || syntax.isImportTypeNode(node))) {
+        const symbol = syntax.isTypeReferenceNode(node)
           ? this.checker.getSymbolAtLocation(node.typeName)
           : node.qualifier === undefined ? undefined : this.checker.getSymbolAtLocation(node.qualifier)
         if (symbol !== undefined) {
@@ -1814,7 +1833,7 @@ class FaceAnalyzer {
           }
         }
       }
-      ts.forEachChild(node, visit)
+      syntax.forEachChild(node, visit)
     }
     visit(authoredType)
     if (rootSymbol !== undefined) {
@@ -1869,7 +1888,7 @@ class FaceAnalyzer {
       const activeId = active.get(type)
       if (activeId !== undefined) {
         if (this.checker.isArrayType(type) || this.checker.isArrayLikeType(type)) {
-          const element = this.checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+          const element = this.checker.getIndexTypeOfType(type, syntax.IndexKind.Number)
           const elementId = element === undefined ? undefined : active.get(element)
           if (element !== undefined && elementId !== undefined) {
             return this.addNode(authoredType, {
@@ -1903,31 +1922,31 @@ class FaceAnalyzer {
         if (this.isRemoteByteArray(type)) {
           return add({ kind: 'reference', name: 'Uint8Array', target: { kind: 'standard', name: 'Uint8Array' }, arguments: [] })
         }
-        if ((flags & ts.TypeFlags.Any) !== 0) return add({ kind: 'keyword', name: 'any' })
-        if ((flags & ts.TypeFlags.Unknown) !== 0) return add({ kind: 'keyword', name: 'unknown' })
-        if ((flags & ts.TypeFlags.Never) !== 0) return add({ kind: 'keyword', name: 'never' })
-        if ((flags & ts.TypeFlags.String) !== 0) return add({ kind: 'keyword', name: 'string' })
-        if ((flags & ts.TypeFlags.Number) !== 0) return add({ kind: 'keyword', name: 'number' })
-        if ((flags & ts.TypeFlags.BigInt) !== 0) return add({ kind: 'keyword', name: 'bigint' })
-        if ((flags & ts.TypeFlags.Boolean) !== 0) return add({ kind: 'keyword', name: 'boolean' })
-        if ((flags & ts.TypeFlags.ESSymbol) !== 0) return add({ kind: 'keyword', name: 'symbol' })
-        if ((flags & ts.TypeFlags.Undefined) !== 0) return add({ kind: 'keyword', name: 'undefined' })
-        if ((flags & ts.TypeFlags.Void) !== 0) return add({ kind: 'keyword', name: 'void' })
-        if ((flags & ts.TypeFlags.Null) !== 0) return add({ kind: 'literal', value: null, text: 'null' })
-        if ((flags & ts.TypeFlags.StringLiteral) !== 0) {
+        if ((flags & syntax.TypeFlags.Any) !== 0) return add({ kind: 'keyword', name: 'any' })
+        if ((flags & syntax.TypeFlags.Unknown) !== 0) return add({ kind: 'keyword', name: 'unknown' })
+        if ((flags & syntax.TypeFlags.Never) !== 0) return add({ kind: 'keyword', name: 'never' })
+        if ((flags & syntax.TypeFlags.String) !== 0) return add({ kind: 'keyword', name: 'string' })
+        if ((flags & syntax.TypeFlags.Number) !== 0) return add({ kind: 'keyword', name: 'number' })
+        if ((flags & syntax.TypeFlags.BigInt) !== 0) return add({ kind: 'keyword', name: 'bigint' })
+        if ((flags & syntax.TypeFlags.Boolean) !== 0) return add({ kind: 'keyword', name: 'boolean' })
+        if ((flags & syntax.TypeFlags.ESSymbol) !== 0) return add({ kind: 'keyword', name: 'symbol' })
+        if ((flags & syntax.TypeFlags.Undefined) !== 0) return add({ kind: 'keyword', name: 'undefined' })
+        if ((flags & syntax.TypeFlags.Void) !== 0) return add({ kind: 'keyword', name: 'void' })
+        if ((flags & syntax.TypeFlags.Null) !== 0) return add({ kind: 'literal', value: null, text: 'null' })
+        if ((flags & syntax.TypeFlags.StringLiteral) !== 0) {
           const value = (type as ts.StringLiteralType).value
           return add({ kind: 'literal', value, text: JSON.stringify(value) })
         }
-        if ((flags & ts.TypeFlags.NumberLiteral) !== 0) {
+        if ((flags & syntax.TypeFlags.NumberLiteral) !== 0) {
           const value = (type as ts.NumberLiteralType).value
           return add({ kind: 'literal', value, text: String(value) })
         }
-        if ((flags & ts.TypeFlags.BigIntLiteral) !== 0) {
+        if ((flags & syntax.TypeFlags.BigIntLiteral) !== 0) {
           const value = (type as ts.BigIntLiteralType).value
           const text = `${value.negative ? '-' : ''}${value.base10Value}n`
           return add({ kind: 'literal', value: BigInt(`${value.negative ? '-' : ''}${value.base10Value}`), text })
         }
-        if ((flags & ts.TypeFlags.BooleanLiteral) !== 0) {
+        if ((flags & syntax.TypeFlags.BooleanLiteral) !== 0) {
           const value = (type as ts.Type & { readonly intrinsicName?: string }).intrinsicName === 'true'
           return add({ kind: 'literal', value, text: String(value) })
         }
@@ -1940,7 +1959,7 @@ class FaceAnalyzer {
           }
           // Object intersections contribute one request object; closing each operand
           // separately would reject fields declared by its sibling operands.
-          if (!material.every(member => (member.flags & ts.TypeFlags.Object) !== 0
+          if (!material.every(member => (member.flags & syntax.TypeFlags.Object) !== 0
             && !this.checker.isArrayType(member) && !this.checker.isTupleType(member))) {
             return add({ kind: 'intersection', types: material.map(convert) })
           }
@@ -1950,13 +1969,13 @@ class FaceAnalyzer {
             types: type.types.map(convert),
           })
         }
-        if ((flags & ts.TypeFlags.TypeParameter) !== 0) {
+        if ((flags & syntax.TypeFlags.TypeParameter) !== 0) {
           this.fail(authoredType, 'Remote codec contains an unresolved type parameter')
         }
-        if ((flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) === 0) {
+        if ((flags & (syntax.TypeFlags.Object | syntax.TypeFlags.Intersection)) === 0) {
           this.fail(
             authoredType,
-            `Remote codec type ${this.checker.typeToString(type, authoredType, ts.TypeFormatFlags.NoTruncation)} has no concrete Zod projection`,
+            `Remote codec type ${this.checker.typeToString(type, authoredType, syntax.TypeFormatFlags.NoTruncation)} has no concrete Zod projection`,
           )
         }
         if (this.checker.isTupleType(type)) {
@@ -1966,19 +1985,19 @@ class FaceAnalyzer {
           return add({
             kind: 'tuple',
             elements: arguments_.map((argument, index) => {
-              const elementFlags = target.elementFlags[index] ?? ts.ElementFlags.Required
+              const elementFlags = target.elementFlags[index] ?? syntax.ElementFlags.Required
               return {
-                type: (elementFlags & ts.ElementFlags.Rest) !== 0
+                type: (elementFlags & syntax.ElementFlags.Rest) !== 0
                   ? this.addNode(authoredType, { kind: 'array', element: convert(argument) })
                   : convert(argument),
-                optional: (elementFlags & ts.ElementFlags.Optional) !== 0,
-                rest: (elementFlags & (ts.ElementFlags.Rest | ts.ElementFlags.Variadic)) !== 0,
+                optional: (elementFlags & syntax.ElementFlags.Optional) !== 0,
+                rest: (elementFlags & (syntax.ElementFlags.Rest | syntax.ElementFlags.Variadic)) !== 0,
               }
             }),
           })
         }
         if (this.checker.isArrayType(type) || this.checker.isArrayLikeType(type)) {
-          const element = this.checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+          const element = this.checker.getIndexTypeOfType(type, syntax.IndexKind.Number)
           if (element === undefined) this.fail(authoredType, 'Remote codec array has no element type')
           return add({ kind: 'array', element: convert(element) })
         }
@@ -1995,8 +2014,8 @@ class FaceAnalyzer {
             id: `${id}#${symbolKey}`,
             name: symbolKey,
             ...(symbolKey.startsWith('__@') ? { computed: 'symbol' as const } : {}),
-            optional: (property.flags & ts.SymbolFlags.Optional) !== 0,
-            readonly: declaration !== undefined && hasModifier(declaration, ts.SyntaxKind.ReadonlyKeyword),
+            optional: (property.flags & syntax.SymbolFlags.Optional) !== 0,
+            readonly: declaration !== undefined && hasModifier(declaration, syntax.SyntaxKind.ReadonlyKeyword),
             async: false,
             abstract: false,
             static: false,
@@ -2052,19 +2071,20 @@ class FaceAnalyzer {
     allowBytes = false,
   ): void {
     const flags = type.flags
-    if ((flags & ts.TypeFlags.Undefined) !== 0 && allowUndefined) return
-    if ((flags & ts.TypeFlags.Void) !== 0 && allowVoid) return
-    if ((flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0) {
+    if ((flags & syntax.TypeFlags.Undefined) !== 0 && allowUndefined) return
+    if ((flags & syntax.TypeFlags.Void) !== 0 && allowVoid) return
+    if ((flags & (syntax.TypeFlags.Any | syntax.TypeFlags.Unknown)) !== 0) {
       this.fail(site, `Remote boundary contains unconstrained ${this.checker.typeToString(type)} data`)
     }
-    if ((flags & (ts.TypeFlags.BigIntLike | ts.TypeFlags.ESSymbolLike | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0) {
+    if ((flags & (syntax.TypeFlags.BigIntLike | syntax.TypeFlags.ESSymbolLike | syntax.TypeFlags.Undefined
+      | syntax.TypeFlags.Void)) !== 0) {
       this.fail(site, `Remote boundary contains non-JSON type ${this.checker.typeToString(type)}`)
     }
-    if ((flags & (ts.TypeFlags.StringLike
-      | ts.TypeFlags.NumberLike
-      | ts.TypeFlags.BooleanLike
-      | ts.TypeFlags.Null
-      | ts.TypeFlags.Never)) !== 0) return
+    if ((flags & (syntax.TypeFlags.StringLike
+      | syntax.TypeFlags.NumberLike
+      | syntax.TypeFlags.BooleanLike
+      | syntax.TypeFlags.Null
+      | syntax.TypeFlags.Never)) !== 0) return
     if (this.isRemoteByteArray(type)) {
       if (allowBytes) return
       this.fail(site, 'Remote Uint8Array is only supported in unary results')
@@ -2081,15 +2101,15 @@ class FaceAnalyzer {
       for (const member of material) this.assertRemoteJsonType(member, site, active, false, false, allowBytes)
       return
     }
-    if ((flags & ts.TypeFlags.TypeParameter) !== 0) {
+    if ((flags & syntax.TypeFlags.TypeParameter) !== 0) {
       this.fail(site, 'Remote boundary contains an unresolved type parameter')
     }
-    if ((flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) === 0) {
+    if ((flags & (syntax.TypeFlags.Object | syntax.TypeFlags.Intersection)) === 0) {
       this.fail(site, `Remote boundary contains non-JSON type ${this.checker.typeToString(type)}`)
     }
     const symbol = type.getSymbol()
     const declaration = symbol?.valueDeclaration ?? symbol?.declarations?.[0]
-    if (declaration !== undefined && (ts.isClassDeclaration(declaration) || ts.isClassExpression(declaration))) {
+    if (declaration !== undefined && (syntax.isClassDeclaration(declaration) || syntax.isClassExpression(declaration))) {
       this.fail(site, `Remote boundary contains class instance ${symbol?.name ?? this.checker.typeToString(type)}`)
     }
     if (type.getCallSignatures().length > 0 || type.getConstructSignatures().length > 0) {
@@ -2103,12 +2123,12 @@ class FaceAnalyzer {
         const target = reference.target as ts.TupleType
         const arguments_ = this.checker.getTypeArguments(reference)
         arguments_.forEach((argument, index) => {
-          const elementFlags = target.elementFlags[index] ?? ts.ElementFlags.Required
+          const elementFlags = target.elementFlags[index] ?? syntax.ElementFlags.Required
           this.assertRemoteJsonType(
             argument,
             site,
             active,
-            (elementFlags & ts.ElementFlags.Optional) !== 0,
+            (elementFlags & syntax.ElementFlags.Optional) !== 0,
             false,
             allowBytes,
           )
@@ -2116,7 +2136,7 @@ class FaceAnalyzer {
         return
       }
       if (this.checker.isArrayType(type) || this.checker.isArrayLikeType(type)) {
-        const element = this.checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+        const element = this.checker.getIndexTypeOfType(type, syntax.IndexKind.Number)
         if (element === undefined) this.fail(site, 'Remote boundary array has no element type')
         this.assertRemoteJsonType(element, site, active, false, false, allowBytes)
         return
@@ -2132,13 +2152,13 @@ class FaceAnalyzer {
           propertyType,
           site,
           active,
-          (property.flags & ts.SymbolFlags.Optional) !== 0,
+          (property.flags & syntax.SymbolFlags.Optional) !== 0,
           false,
           allowBytes,
         )
       }
       for (const info of this.checker.getIndexInfosOfType(type)) {
-        if ((info.keyType.flags & ts.TypeFlags.ESSymbolLike) !== 0) {
+        if ((info.keyType.flags & syntax.TypeFlags.ESSymbolLike) !== 0) {
           this.fail(site, 'Remote boundary contains a symbol index signature')
         }
         this.assertRemoteJsonType(info.type, site, active, false, false, allowBytes)
@@ -2155,13 +2175,13 @@ class FaceAnalyzer {
   }
 
   private includesRemoteAbsence(type: ts.Type): boolean {
-    if ((type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0) return true
+    if ((type.flags & (syntax.TypeFlags.Undefined | syntax.TypeFlags.Void)) !== 0) return true
     return type.isUnion() && type.types.some(member => this.includesRemoteAbsence(member))
   }
 
   private isRemotePhantomConstraint(type: ts.Type): boolean {
-    if ((type.flags & ts.TypeFlags.Unknown) !== 0) return true
-    if ((type.flags & ts.TypeFlags.Any) !== 0 || (type.flags & ts.TypeFlags.Object) === 0) return false
+    if ((type.flags & syntax.TypeFlags.Unknown) !== 0) return true
+    if ((type.flags & syntax.TypeFlags.Any) !== 0 || (type.flags & syntax.TypeFlags.Object) === 0) return false
     if (type.getCallSignatures().length > 0 || type.getConstructSignatures().length > 0) return false
     if (this.checker.getIndexInfosOfType(type).length > 0) return false
     return this.checker.getPropertiesOfType(type).every(property => property.getName().startsWith('__@'))
@@ -2212,8 +2232,8 @@ class FaceAnalyzer {
   }
 
   private namedWorkspaceType(node: ts.TypeNode): ts.Symbol | undefined {
-    if (!ts.isTypeReferenceNode(node) && !ts.isImportTypeNode(node)) return undefined
-    const symbol = ts.isTypeReferenceNode(node)
+    if (!syntax.isTypeReferenceNode(node) && !syntax.isImportTypeNode(node)) return undefined
+    const symbol = syntax.isTypeReferenceNode(node)
       ? this.checker.getSymbolAtLocation(node.typeName)
       : node.qualifier === undefined ? undefined : this.checker.getSymbolAtLocation(node.qualifier)
     if (symbol === undefined) return undefined
@@ -2259,7 +2279,7 @@ class FaceAnalyzer {
   private isWorkspaceClass(symbol: ts.Symbol): boolean {
     const declaration = preferredDeclaration(symbol)
     return declaration !== undefined
-      && ts.isClassDeclaration(declaration)
+      && syntax.isClassDeclaration(declaration)
       && this.registrationForFile(declaration.getSourceFile().fileName) !== undefined
   }
 
@@ -2273,8 +2293,8 @@ class FaceAnalyzer {
     const registration = this.registrationForFile(declaration.getSourceFile().fileName)
     if (registration?.name === '@deepseek-ai/dsh-typert-protocol') return true
     for (let current: ts.Node | undefined = declaration; current !== undefined; current = optionalParent(current)) {
-      if (ts.isModuleDeclaration(current)
-        && ts.isStringLiteral(current.name)
+      if (syntax.isModuleDeclaration(current)
+        && syntax.isStringLiteral(current.name)
         && current.name.text === '@deepseek-ai/dsh-typert-protocol') return true
     }
     return false
@@ -2307,7 +2327,7 @@ class FaceAnalyzer {
     for (const member of events.members) {
       const documentation = documentationOf(member)
       const mode = documentation.tags.find(tag => tag.name === 'mode')?.comment?.trim()
-      if (ts.isMethodSignature(member)) {
+      if (syntax.isMethodSignature(member)) {
         const signature = this.signature(member, member.type)
         result.push({
           ...documentation,
@@ -2317,7 +2337,7 @@ class FaceAnalyzer {
           ...(mode === undefined ? {} : { mode }),
           location: this.location(member),
         })
-      } else if (ts.isPropertySignature(member) && member.type !== undefined) {
+      } else if (syntax.isPropertySignature(member) && member.type !== undefined) {
         result.push({
           ...documentation,
           name: memberName(member.name),
@@ -2340,14 +2360,14 @@ class FaceAnalyzer {
     const existing = this.declarations.get(id)
     if (existing !== undefined) return existing
     const declarationParts = (resolved.declarations as ts.Declaration[]).filter(isTypeDeclaration)
-    if (declarationParts.length > 1 && !declarationParts.every(ts.isInterfaceDeclaration)) {
+    if (declarationParts.length > 1 && !declarationParts.every(syntax.isInterfaceDeclaration)) {
       this.fail(
         selected,
-        `merged ${ts.SyntaxKind[selected.kind]} declaration ${resolved.name} is not supported`,
+        `merged ${syntax.SyntaxKind[selected.kind]} declaration ${resolved.name} is not supported`,
       )
     }
     if (selected.name === undefined) {
-      this.fail(selected, `anonymous ${ts.SyntaxKind[selected.kind]} cannot be represented as a named type declaration`)
+      this.fail(selected, `anonymous ${syntax.SyntaxKind[selected.kind]} cannot be represented as a named type declaration`)
     }
     const owner = this.registrationForFile(selected.getSourceFile().fileName) as PackageRegistration
 
@@ -2384,7 +2404,7 @@ class FaceAnalyzer {
         name: declarationName(selected),
         kind: 'interface',
         abstract: false,
-        exported: hasModifier(selected, ts.SyntaxKind.ExportKeyword),
+        exported: hasModifier(selected, syntax.SyntaxKind.ExportKeyword),
         location: this.location(selected),
         text: declarationText(selected),
         typeParameters: parameters,
@@ -2397,15 +2417,15 @@ class FaceAnalyzer {
       this.declarationStates.delete(id)
       return model
     }
-    const parameters = ts.isEnumDeclaration(selected) ? [] : this.typeParameters(selected.typeParameters)
-    const heritage = ts.isTypeAliasDeclaration(selected) || ts.isEnumDeclaration(selected)
+    const parameters = syntax.isEnumDeclaration(selected) ? [] : this.typeParameters(selected.typeParameters)
+    const heritage = syntax.isTypeAliasDeclaration(selected) || syntax.isEnumDeclaration(selected)
       ? { extends: [] as TypeNodeId[], implements: [] as TypeNodeId[] }
       : this.heritage(selected)
-    const kind = ts.isClassDeclaration(selected)
+    const kind = syntax.isClassDeclaration(selected)
       ? 'class'
-      : ts.isInterfaceDeclaration(selected)
+      : syntax.isInterfaceDeclaration(selected)
         ? 'interface'
-        : ts.isTypeAliasDeclaration(selected)
+        : syntax.isTypeAliasDeclaration(selected)
           ? 'alias'
           : 'enum'
     const model: TypeDeclarationModel = {
@@ -2414,18 +2434,18 @@ class FaceAnalyzer {
       package: owner.name,
       name: declarationName(selected),
       kind,
-      abstract: hasModifier(selected, ts.SyntaxKind.AbstractKeyword),
-      exported: hasModifier(selected, ts.SyntaxKind.ExportKeyword),
+      abstract: hasModifier(selected, syntax.SyntaxKind.AbstractKeyword),
+      exported: hasModifier(selected, syntax.SyntaxKind.ExportKeyword),
       location: this.location(selected),
       text: declarationText(selected),
       typeParameters: parameters,
       extends: heritage.extends,
       implements: heritage.implements,
-      members: ts.isTypeAliasDeclaration(selected) || ts.isEnumDeclaration(selected)
+      members: syntax.isTypeAliasDeclaration(selected) || syntax.isEnumDeclaration(selected)
         ? []
         : this.members(selected.members, id),
-      ...(ts.isTypeAliasDeclaration(selected) ? { type: this.convertType(selected.type) } : {}),
-      ...(ts.isEnumDeclaration(selected) ? { enumMembers: this.enumMembers(selected) } : {}),
+      ...(syntax.isTypeAliasDeclaration(selected) ? { type: this.convertType(selected.type) } : {}),
+      ...(syntax.isEnumDeclaration(selected) ? { enumMembers: this.enumMembers(selected) } : {}),
     }
     this.declarations.set(id, model)
     this.declarationStates.delete(id)
@@ -2446,17 +2466,18 @@ class FaceAnalyzer {
   ): { extends: TypeNodeId[]; implements: TypeNodeId[] } {
     const result = { extends: [] as TypeNodeId[], implements: [] as TypeNodeId[] }
     for (const clause of declaration.heritageClauses ?? []) {
-      const target = clause.token === ts.SyntaxKind.ExtendsKeyword ? result.extends : result.implements
+      const target = clause.token === syntax.SyntaxKind.ExtendsKeyword ? result.extends : result.implements
       for (const type of clause.types) target.push(this.convertHeritage(type))
     }
     return result
   }
 
-  private convertHeritage(node: ts.ExpressionWithTypeArguments): TypeNodeId {
-    const symbol = this.checker.getSymbolAtLocation(node.expression) as ts.Symbol
+  private convertHeritage(node: ts.ExpressionWithTypeArguments | ts.TypeReferenceNode): TypeNodeId {
+    const expression = syntax.isTypeReferenceNode(node) ? node.typeName : node.expression
+    const symbol = this.checker.getSymbolAtLocation(expression) as ts.Symbol
     return this.addNode(node, {
       kind: 'reference',
-      name: node.expression.getText(),
+      name: expression.getText(),
       target: this.targetForReference(this.resolveSymbol(symbol), node),
       arguments: node.typeArguments?.map(argument => this.convertType(argument)) ?? [],
     })
@@ -2468,34 +2489,34 @@ class FaceAnalyzer {
   ): MemberModel[] {
     const result: MemberModel[] = []
     for (const member of members) {
-      if (ts.isPropertyDeclaration(member)
+      if (syntax.isPropertyDeclaration(member)
         && memberName(member.name) === 'typertRemote'
         && member.initializer !== undefined
-        && ts.isCallExpression(member.initializer)
+        && syntax.isCallExpression(member.initializer)
         && this.isTypeMetaSymbol(member.initializer.expression, 'bindTypertRemote')) continue
-      if (ts.isMethodDeclaration(member) && member.body !== undefined
+      if (syntax.isMethodDeclaration(member) && member.body !== undefined
         && members.some(candidate => candidate !== member
-          && (ts.isMethodDeclaration(candidate) || ts.isMethodSignature(candidate))
+          && (syntax.isMethodDeclaration(candidate) || syntax.isMethodSignature(candidate))
           && memberName(candidate.name) === memberName(member.name)
-          && (!ts.isMethodDeclaration(candidate) || candidate.body === undefined))) continue
+          && (!syntax.isMethodDeclaration(candidate) || candidate.body === undefined))) continue
       const visibility = visibilityOf(member)
-      const isStatic = hasModifier(member, ts.SyntaxKind.StaticKeyword)
-      if (visibility !== 'public' || isStatic || ts.isConstructorDeclaration(member)) continue
+      const isStatic = hasModifier(member, syntax.SyntaxKind.StaticKeyword)
+      if (visibility !== 'public' || isStatic || syntax.isConstructorDeclaration(member)) continue
       const base = this.memberBase(member, ownerId, visibility, isStatic)
-      if (ts.isPropertySignature(member) || ts.isPropertyDeclaration(member)) {
+      if (syntax.isPropertySignature(member) || syntax.isPropertyDeclaration(member)) {
         const type = this.requiredType(member, member.type, 'property')
         result.push({ ...base, kind: 'property', type: this.convertType(type) })
-      } else if (ts.isMethodSignature(member) || ts.isMethodDeclaration(member)) {
+      } else if (syntax.isMethodSignature(member) || syntax.isMethodDeclaration(member)) {
         result.push({ ...base, kind: 'method', signature: this.signature(member, member.type) })
-      } else if (ts.isGetAccessorDeclaration(member)) {
+      } else if (syntax.isGetAccessorDeclaration(member)) {
         result.push({ ...base, kind: 'getter', signature: this.signature(member, member.type) })
-      } else if (ts.isSetAccessorDeclaration(member)) {
+      } else if (syntax.isSetAccessorDeclaration(member)) {
         result.push({ ...base, kind: 'setter', signature: this.signature(member, member.type) })
-      } else if (ts.isCallSignatureDeclaration(member)) {
+      } else if (syntax.isCallSignatureDeclaration(member)) {
         result.push({ ...base, kind: 'call', signature: this.signature(member, member.type) })
-      } else if (ts.isConstructSignatureDeclaration(member)) {
+      } else if (syntax.isConstructSignatureDeclaration(member)) {
         result.push({ ...base, kind: 'construct', signature: this.signature(member, member.type) })
-      } else if (ts.isIndexSignatureDeclaration(member)) {
+      } else if (syntax.isIndexSignatureDeclaration(member)) {
         result.push({ ...base, kind: 'index', signature: this.signature(member, member.type) })
       }
     }
@@ -2511,9 +2532,9 @@ class FaceAnalyzer {
     const identity = member.name !== undefined
       ? this.memberIdentity(member.name)
       : {
-        name: ts.isCallSignatureDeclaration(member)
+        name: syntax.isCallSignatureDeclaration(member)
           ? '(call)'
-          : ts.isConstructSignatureDeclaration(member)
+          : syntax.isConstructSignatureDeclaration(member)
             ? '(construct)'
             : '(index)',
       }
@@ -2521,10 +2542,10 @@ class FaceAnalyzer {
       ...documentationOf(member),
       id: `${ownerId}#${identity.name}@${String(member.getStart())}`,
       ...identity,
-      optional: 'questionToken' in member && member.questionToken !== undefined,
-      readonly: hasModifier(member, ts.SyntaxKind.ReadonlyKeyword),
-      async: hasModifier(member, ts.SyntaxKind.AsyncKeyword),
-      abstract: hasModifier(member, ts.SyntaxKind.AbstractKeyword),
+      optional: hasQuestionToken(member),
+      readonly: hasModifier(member, syntax.SyntaxKind.ReadonlyKeyword),
+      async: hasModifier(member, syntax.SyntaxKind.AsyncKeyword),
+      abstract: hasModifier(member, syntax.SyntaxKind.AbstractKeyword),
       static: isStatic,
       visibility,
       location: this.location(member),
@@ -2533,16 +2554,16 @@ class FaceAnalyzer {
   }
 
   private memberIdentity(name: ts.PropertyName): Pick<MemberBase, 'name' | 'jsonName' | 'computed'> {
-    if (!ts.isComputedPropertyName(name)) return { name: memberName(name) }
+    if (!syntax.isComputedPropertyName(name)) return { name: memberName(name) }
     const expression = name.expression
-    if (ts.isStringLiteral(expression) || ts.isNumericLiteral(expression)
-      || ts.isNoSubstitutionTemplateLiteral(expression)) {
+    if (syntax.isStringLiteral(expression) || syntax.isNumericLiteral(expression)
+      || syntax.isNoSubstitutionTemplateLiteral(expression)) {
       return { name: memberName(name), jsonName: expression.text }
     }
     const type = this.checker.getTypeAtLocation(expression)
     return {
       name: memberName(name),
-      computed: (type.flags & ts.TypeFlags.UniqueESSymbol) !== 0 ? 'symbol' : 'dynamic',
+      computed: (type.flags & syntax.TypeFlags.UniqueESSymbol) !== 0 ? 'symbol' : 'dynamic',
     }
   }
 
@@ -2552,21 +2573,21 @@ class FaceAnalyzer {
   ): SignatureModel {
     const parameters: ParameterModel[] = node.parameters.map(parameter => ({
       name: memberName(parameter.name),
-      binding: ts.isIdentifier(parameter.name)
+      binding: syntax.isIdentifier(parameter.name)
         ? 'identifier'
-        : ts.isObjectBindingPattern(parameter.name)
+        : syntax.isObjectBindingPattern(parameter.name)
           ? 'object'
           : 'array',
       type: this.convertType(this.requiredType(parameter, parameter.type, 'parameter')),
-      optional: parameter.questionToken !== undefined || parameter.initializer !== undefined,
+      optional: hasQuestionToken(parameter) || parameter.initializer !== undefined,
       rest: parameter.dotDotDotToken !== undefined,
-      receiver: ts.isIdentifier(parameter.name) && parameter.name.text === 'this',
+      receiver: syntax.isIdentifier(parameter.name) && parameter.name.text === 'this',
       ...(parameter.initializer === undefined ? {} : { initializer: parameter.initializer.getText() }),
     }))
     return {
       typeParameters: this.typeParameters(node.typeParameters),
       parameters,
-      returns: ts.isSetAccessorDeclaration(node)
+      returns: syntax.isSetAccessorDeclaration(node)
         ? this.addNode(node, { kind: 'keyword', name: 'void' })
         : this.convertType(this.requiredType(node, explicitReturn, 'return')),
     }
@@ -2575,20 +2596,23 @@ class FaceAnalyzer {
   private typeParameters(
     parameters: ts.NodeArray<ts.TypeParameterDeclaration> | undefined,
   ): TypeParameterModel[] {
-    return parameters?.map(parameter => ({
-      id: `${this.locationKey(parameter)}#${parameter.name.text}`,
-      name: parameter.name.text,
-      const: hasModifier(parameter, ts.SyntaxKind.ConstKeyword),
-      ...(parameter.constraint === undefined ? {} : { constraint: this.convertType(parameter.constraint) }),
-      ...(parameter.default === undefined ? {} : { default: this.convertType(parameter.default) }),
-      ...(hasModifier(parameter, ts.SyntaxKind.InKeyword) && hasModifier(parameter, ts.SyntaxKind.OutKeyword)
-        ? { variance: 'in-out' as const }
-        : hasModifier(parameter, ts.SyntaxKind.InKeyword)
-          ? { variance: 'in' as const }
-          : hasModifier(parameter, ts.SyntaxKind.OutKeyword)
-            ? { variance: 'out' as const }
-            : {}),
-    })) ?? []
+    return parameters?.map((parameter) => {
+      const fallback = (parameter as ts.TypeParameterDeclaration & { defaultType?: ts.TypeNode }).defaultType ?? parameter.default
+      return {
+        id: `${this.locationKey(parameter)}#${parameter.name.text}`,
+        name: parameter.name.text,
+        const: hasModifier(parameter, syntax.SyntaxKind.ConstKeyword),
+        ...(parameter.constraint === undefined ? {} : { constraint: this.convertType(parameter.constraint) }),
+        ...(fallback === undefined ? {} : { default: this.convertType(fallback) }),
+        ...(hasModifier(parameter, syntax.SyntaxKind.InKeyword) && hasModifier(parameter, syntax.SyntaxKind.OutKeyword)
+          ? { variance: 'in-out' as const }
+          : hasModifier(parameter, syntax.SyntaxKind.InKeyword)
+            ? { variance: 'in' as const }
+            : hasModifier(parameter, syntax.SyntaxKind.OutKeyword)
+              ? { variance: 'out' as const }
+              : {}),
+      }
+    }) ?? []
   }
 
   private mergeTypeParameters(
@@ -2626,7 +2650,7 @@ class FaceAnalyzer {
       this.fail(owner, `public ${purpose} is missing an explicit type annotation`)
     }
     const inferred = this.inferType(owner, purpose)
-    const rendered = ts.createPrinter().printNode(ts.EmitHint.Unspecified, inferred, owner.getSourceFile())
+    const rendered = syntax.createPrinter().printNode(syntax.EmitHint.Unspecified, inferred, owner.getSourceFile())
     const position = annotationPosition(owner, purpose)
     this.queueEdit({ file: realPath(owner.getSourceFile().fileName), position, text: `: ${rendered}` })
     throw new SourceEditQueued()
@@ -2646,7 +2670,7 @@ class FaceAnalyzer {
     return this.checker.typeToTypeNode(
       type,
       owner,
-      ts.NodeBuilderFlags.NoTruncation | ts.NodeBuilderFlags.UseAliasDefinedOutsideCurrentScope,
+      syntax.NodeBuilderFlags.NoTruncation | syntax.NodeBuilderFlags.UseAliasDefinedOutsideCurrentScope,
     ) as ts.TypeNode
   }
 
@@ -2659,11 +2683,11 @@ class FaceAnalyzer {
 
     const keyword = keywordName(node.kind)
     if (keyword !== undefined) return add({ kind: 'keyword', name: keyword })
-    if (ts.isParenthesizedTypeNode(node)) {
+    if (syntax.isParenthesizedTypeNode(node)) {
       return add({ kind: 'parenthesized', type: this.convertType(node.type) })
     }
-    if (ts.isLiteralTypeNode(node)) return add(literalModel(node))
-    if (ts.isTypeReferenceNode(node)) {
+    if (syntax.isLiteralTypeNode(node)) return add(literalModel(node))
+    if (syntax.isTypeReferenceNode(node)) {
       const symbol = this.checker.getSymbolAtLocation(node.typeName) as ts.Symbol
       return add({
         kind: 'reference',
@@ -2672,22 +2696,22 @@ class FaceAnalyzer {
         arguments: node.typeArguments?.map(argument => this.convertType(argument)) ?? [],
       })
     }
-    if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) {
+    if (syntax.isUnionTypeNode(node) || syntax.isIntersectionTypeNode(node)) {
       return add({
-        kind: ts.isUnionTypeNode(node) ? 'union' : 'intersection',
+        kind: syntax.isUnionTypeNode(node) ? 'union' : 'intersection',
         types: node.types.map(type => this.convertType(type)),
       })
     }
-    if (ts.isArrayTypeNode(node)) return add({ kind: 'array', element: this.convertType(node.elementType) })
-    if (ts.isTupleTypeNode(node)) {
+    if (syntax.isArrayTypeNode(node)) return add({ kind: 'array', element: this.convertType(node.elementType) })
+    if (syntax.isTupleTypeNode(node)) {
       return add({
         kind: 'tuple',
         elements: node.elements.map((element) => {
-          const named = ts.isNamedTupleMember(element) ? element : undefined
+          const named = syntax.isNamedTupleMember(element) ? element : undefined
           const raw = named?.type ?? element
-          const optional = named?.questionToken !== undefined || ts.isOptionalTypeNode(raw)
-          const rest = named?.dotDotDotToken !== undefined || ts.isRestTypeNode(raw)
-          const type = ts.isOptionalTypeNode(raw) || ts.isRestTypeNode(raw) ? raw.type : raw
+          const optional = named?.questionToken !== undefined || syntax.isOptionalTypeNode(raw)
+          const rest = named?.dotDotDotToken !== undefined || syntax.isRestTypeNode(raw)
+          const type = syntax.isOptionalTypeNode(raw) || syntax.isRestTypeNode(raw) ? raw.type : raw
           return {
             ...(named === undefined ? {} : { name: named.name.text }),
             type: this.convertType(type),
@@ -2697,32 +2721,32 @@ class FaceAnalyzer {
         }),
       })
     }
-    if (ts.isTypeLiteralNode(node)) return add({ kind: 'object', members: this.members(node.members, id) })
-    if (ts.isFunctionTypeNode(node)) {
+    if (syntax.isTypeLiteralNode(node)) return add({ kind: 'object', members: this.members(node.members, id) })
+    if (syntax.isFunctionTypeNode(node)) {
       return add({ kind: 'function', signature: this.signature(node, node.type) })
     }
-    if (ts.isConstructorTypeNode(node)) {
+    if (syntax.isConstructorTypeNode(node)) {
       return add({
         kind: 'constructor',
-        abstract: hasModifier(node, ts.SyntaxKind.AbstractKeyword),
+        abstract: hasModifier(node, syntax.SyntaxKind.AbstractKeyword),
         signature: this.signature(node, node.type),
       })
     }
-    if (ts.isIndexedAccessTypeNode(node)) {
+    if (syntax.isIndexedAccessTypeNode(node)) {
       return add({
         kind: 'indexed-access',
         object: this.convertType(node.objectType),
         index: this.convertType(node.indexType),
       })
     }
-    if (ts.isTypeOperatorNode(node)) {
+    if (syntax.isTypeOperatorNode(node)) {
       return add({
         kind: 'operator',
-        operator: ts.tokenToString(node.operator) as TypeOperatorName,
+        operator: syntax.tokenToString(node.operator) as TypeOperatorName,
         type: this.convertType(node.type),
       })
     }
-    if (ts.isConditionalTypeNode(node)) {
+    if (syntax.isConditionalTypeNode(node)) {
       return add({
         kind: 'conditional',
         check: this.convertType(node.checkType),
@@ -2731,11 +2755,11 @@ class FaceAnalyzer {
         whenFalse: this.convertType(node.falseType),
       })
     }
-    if (ts.isInferTypeNode(node)) {
-      return add({ kind: 'infer', parameter: this.typeParameters(ts.factory.createNodeArray([node.typeParameter]))[0] as TypeParameterModel })
+    if (syntax.isInferTypeNode(node)) {
+      return add({ kind: 'infer', parameter: this.typeParameters(syntax.factory.createNodeArray([node.typeParameter]))[0] as TypeParameterModel })
     }
-    if (ts.isMappedTypeNode(node)) {
-      const parameter = this.typeParameters(ts.factory.createNodeArray([node.typeParameter]))[0] as TypeParameterModel
+    if (syntax.isMappedTypeNode(node)) {
+      const parameter = this.typeParameters(syntax.factory.createNodeArray([node.typeParameter]))[0] as TypeParameterModel
       return add({
         kind: 'mapped',
         parameter,
@@ -2745,21 +2769,21 @@ class FaceAnalyzer {
         optional: modifierMode(node.questionToken),
       })
     }
-    if (ts.isTemplateLiteralTypeNode(node)) {
+    if (syntax.isTemplateLiteralTypeNode(node)) {
       return add({
         kind: 'template-literal',
         head: node.head.text,
         spans: node.templateSpans.map(span => ({ type: this.convertType(span.type), text: span.literal.text })),
       })
     }
-    if (ts.isTypeQueryNode(node)) {
+    if (syntax.isTypeQueryNode(node)) {
       return add({
         kind: 'type-query',
         expression: node.exprName.getText(),
         arguments: node.typeArguments?.map(argument => this.convertType(argument)) ?? [],
       })
     }
-    if (ts.isImportTypeNode(node)) {
+    if (syntax.isImportTypeNode(node)) {
       const argument = node.argument as ts.LiteralTypeNode & { readonly literal: ts.StringLiteral }
       const symbol = node.qualifier === undefined ? undefined : this.checker.getSymbolAtLocation(node.qualifier)
       return add({
@@ -2772,7 +2796,7 @@ class FaceAnalyzer {
         ...(symbol === undefined ? {} : { target: this.targetForReference(this.resolveSymbol(symbol), node) }),
       })
     }
-    if (ts.isTypePredicateNode(node)) {
+    if (syntax.isTypePredicateNode(node)) {
       return add({
         kind: 'predicate',
         asserts: node.assertsModifier !== undefined,
@@ -2782,9 +2806,9 @@ class FaceAnalyzer {
     }
     /* v8 ignore else -- every source TypeNode kind accepted by TypeScript is handled above; this arm keeps
      * future compiler kinds fail-loud. */
-    if (ts.isThisTypeNode(node)) return add({ kind: 'this' })
+    if (syntax.isThisTypeNode(node)) return add({ kind: 'this' })
     /* v8 ignore next -- paired with the exhaustive TypeNode guard above. */
-    this.fail(node, `unsupported TypeScript type node ${ts.SyntaxKind[node.kind]}`)
+    this.fail(node, `unsupported TypeScript type node ${syntax.SyntaxKind[node.kind]}`)
   }
 
   private addNode(site: ts.Node, model: TypeNodeInput): TypeNodeId {
@@ -2806,7 +2830,7 @@ class FaceAnalyzer {
     const declaration = preferredDeclaration(symbol)
     /* v8 ignore next -- a symbol from a semantically valid source type reference always has a declaration. */
     if (declaration === undefined) this.fail(site, `type symbol ${symbol.name} has no declaration`)
-    if (ts.isTypeParameterDeclaration(declaration)) {
+    if (syntax.isTypeParameterDeclaration(declaration)) {
       return {
         kind: 'type-parameter',
         parameter: `${this.locationKey(declaration)}#${declaration.name.text}`,
@@ -2930,7 +2954,7 @@ class FaceAnalyzer {
   }
 
   private symbolAtType(node: ts.TypeNode): ts.Symbol | undefined {
-    if (ts.isTypeReferenceNode(node)) {
+    if (syntax.isTypeReferenceNode(node)) {
       return this.resolveSymbol(this.checker.getSymbolAtLocation(node.typeName) as ts.Symbol)
     }
     const type = this.checker.getTypeAtLocation(node)
@@ -2942,7 +2966,7 @@ class FaceAnalyzer {
     // A module augmentation of an interface reached through `export *` merges into a clone of the original symbol;
     // the module's export table keeps the original, so identity compares merged symbols.
     return this.checker.getMergedSymbol(
-      (symbol.flags & ts.SymbolFlags.Alias) === 0 ? symbol : this.checker.getAliasedSymbol(symbol),
+      (symbol.flags & syntax.SymbolFlags.Alias) === 0 ? symbol : this.checker.getAliasedSymbol(symbol),
     )
   }
 
@@ -3052,15 +3076,16 @@ function mergeWorkspaceModels(models: readonly WorkspaceModel[]): WorkspaceModel
 
 /** {@link ts.sys} config reads without directory listing, so `include` patterns match no files. */
 const UNLISTED_CONFIG_HOST: ts.ParseConfigHost = {
-  useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
+  get useCaseSensitiveFileNames() { return syntax.sys.useCaseSensitiveFileNames },
   readDirectory: () => [],
-  fileExists: file => ts.sys.fileExists(file),
-  readFile: file => ts.sys.readFile(file),
+  fileExists: file => syntax.sys.fileExists(file),
+  readFile: file => syntax.sys.readFile(file),
 }
 
 function parseConfig(path: string, aggregate = false): ParsedConfig {
+  if (nativeHost) return { path, parsed: nativeHost.config(path) }
   const compilerPath = path.split(sep).join('/')
-  const read = ts.readConfigFile(compilerPath, file => ts.sys.readFile(file))
+  const read = syntax.readConfigFile(compilerPath, file => syntax.sys.readFile(file))
   if (read.error !== undefined) throw new TypertAnalysisError(formatDiagnostic(read.error))
   // Include expansion only fills `fileNames`, and TypeScript reports missing
   // inputs only for a config without `files` or `references`; skipping it for
@@ -3068,8 +3093,8 @@ function parseConfig(path: string, aggregate = false): ParsedConfig {
   const raw: unknown = read.config
   const host = aggregate && typeof raw === 'object' && raw !== null && Object.hasOwn(raw, 'references')
     ? UNLISTED_CONFIG_HOST
-    : ts.sys
-  const parsed = ts.parseJsonConfigFileContent(read.config, host, dirname(compilerPath), undefined, compilerPath)
+    : syntax.sys
+  const parsed = syntax.parseJsonConfigFileContent(read.config, host, dirname(compilerPath), undefined, compilerPath)
   if (parsed.errors.length > 0) throw new TypertAnalysisError(parsed.errors.map(formatDiagnostic).join('\n'))
   return { path, parsed }
 }
@@ -3081,20 +3106,20 @@ function projectConfigPath(path: string): string {
 
 function sourceFileHasSurface(sourceFile: ts.SourceFile): boolean {
   for (const statement of sourceFile.statements) {
-    if ((ts.isClassDeclaration(statement)
-      || ts.isInterfaceDeclaration(statement)
-      || ts.isTypeAliasDeclaration(statement)
-      || ts.isEnumDeclaration(statement))
+    if ((syntax.isClassDeclaration(statement)
+      || syntax.isInterfaceDeclaration(statement)
+      || syntax.isTypeAliasDeclaration(statement)
+      || syntax.isEnumDeclaration(statement))
       && (typertMode(statement) !== undefined || typertServiceTag(statement) !== undefined)) return true
-    if (ts.isClassDeclaration(statement)) {
+    if (syntax.isClassDeclaration(statement)) {
       for (const member of statement.members) {
-        if (ts.isPropertyDeclaration(member)
+        if (syntax.isPropertyDeclaration(member)
           && memberName(member.name) === 'typertRemote'
           && member.initializer !== undefined
-          && ts.isCallExpression(member.initializer)
+          && syntax.isCallExpression(member.initializer)
           && expressionName(member.initializer.expression) === 'bindTypertRemote') return true
-        for (const decorator of ts.canHaveDecorators(member) ? ts.getDecorators(member) ?? [] : []) {
-          const expression = ts.isCallExpression(decorator.expression)
+        for (const decorator of syntax.canHaveDecorators(member) ? syntax.getDecorators(member) ?? [] : []) {
+          const expression = syntax.isCallExpression(decorator.expression)
             ? decorator.expression.expression
             : decorator.expression
           const name = expressionName(expression)
@@ -3102,12 +3127,12 @@ function sourceFileHasSurface(sourceFile: ts.SourceFile): boolean {
         }
       }
     }
-    if (!ts.isModuleDeclaration(statement)
-      || !ts.isStringLiteral(statement.name)
+    if (!syntax.isModuleDeclaration(statement)
+      || !syntax.isStringLiteral(statement.name)
       || statement.name.text !== '@deepseek-ai/cordis'
       || statement.body === undefined
-      || !ts.isModuleBlock(statement.body)) continue
-    if (statement.body.statements.some(member => ts.isInterfaceDeclaration(member)
+      || !syntax.isModuleBlock(statement.body)) continue
+    if (statement.body.statements.some(member => syntax.isInterfaceDeclaration(member)
       && (member.name.text === 'Context' || member.name.text === 'Events')
       && member.members.length > 0)) return true
   }
@@ -3213,10 +3238,10 @@ function optionalParent(node: ts.Node): ts.Node | undefined {
 function isTypeDeclaration(
   node: ts.Node,
 ): node is ts.ClassDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.EnumDeclaration {
-  return ts.isClassDeclaration(node)
-    || ts.isInterfaceDeclaration(node)
-    || ts.isTypeAliasDeclaration(node)
-    || ts.isEnumDeclaration(node)
+  return syntax.isClassDeclaration(node)
+    || syntax.isInterfaceDeclaration(node)
+    || syntax.isTypeAliasDeclaration(node)
+    || syntax.isEnumDeclaration(node)
 }
 
 function declarationName(
@@ -3236,24 +3261,24 @@ function memberText(member: ts.TypeElement | ts.ClassElement): string {
 function declarationText(
   declaration: ts.ClassDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.EnumDeclaration,
 ): string {
-  const printer = ts.createPrinter({ removeComments: true })
-  const projected = ts.isClassDeclaration(declaration) ? classShape(declaration) : declaration
-  return printer.printNode(ts.EmitHint.Unspecified, projected, declaration.getSourceFile()).replace(/\r/g, '')
+  const printer = syntax.createPrinter({ removeComments: true })
+  const projected = syntax.isClassDeclaration(declaration) ? classShape(declaration) : declaration
+  return printer.printNode(syntax.EmitHint.Unspecified, projected, declaration.getSourceFile()).replace(/\r/g, '')
 }
 
 function classShape(node: ts.ClassDeclaration): ts.ClassDeclaration {
   const nonPublic = (member: ts.ClassElement): boolean =>
-    (ts.canHaveModifiers(member) ? ts.getModifiers(member) : undefined)?.some(modifier =>
-      modifier.kind === ts.SyntaxKind.PrivateKeyword || modifier.kind === ts.SyntaxKind.ProtectedKeyword) ?? false
+    (syntax.canHaveModifiers(member) ? syntax.getModifiers(member) : undefined)?.some(modifier =>
+      modifier.kind === syntax.SyntaxKind.PrivateKeyword || modifier.kind === syntax.SyntaxKind.ProtectedKeyword) ?? false
   const members = node.members.flatMap((member): ts.ClassElement[] => {
-    const name = ts.getNameOfDeclaration(member)
-    if (ts.isClassStaticBlockDeclaration(member) || nonPublic(member)
-      || (name !== undefined && ts.isPrivateIdentifier(name))) return []
-    if (ts.isMethodDeclaration(member)) {
-      if (member.body !== undefined && node.members.some(candidate => ts.isMethodDeclaration(candidate)
+    const name = syntax.getNameOfDeclaration(member)
+    if (syntax.isClassStaticBlockDeclaration(member) || nonPublic(member)
+      || (name !== undefined && syntax.isPrivateIdentifier(name))) return []
+    if (syntax.isMethodDeclaration(member)) {
+      if (member.body !== undefined && node.members.some(candidate => syntax.isMethodDeclaration(candidate)
         && candidate.body === undefined && memberName(candidate.name) === memberName(member.name)
-        && hasModifier(candidate, ts.SyntaxKind.StaticKeyword) === hasModifier(member, ts.SyntaxKind.StaticKeyword))) return []
-      return [ts.factory.updateMethodDeclaration(
+        && hasModifier(candidate, syntax.SyntaxKind.StaticKeyword) === hasModifier(member, syntax.SyntaxKind.StaticKeyword))) return []
+      return [syntax.factory.updateMethodDeclaration(
         member,
         member.modifiers,
         member.asteriskToken,
@@ -3265,11 +3290,11 @@ function classShape(node: ts.ClassDeclaration): ts.ClassDeclaration {
         undefined,
       )]
     }
-    if (ts.isConstructorDeclaration(member)) {
-      return [ts.factory.updateConstructorDeclaration(member, member.modifiers, member.parameters, undefined)]
+    if (syntax.isConstructorDeclaration(member)) {
+      return [syntax.factory.updateConstructorDeclaration(member, member.modifiers, member.parameters, undefined)]
     }
-    if (ts.isGetAccessorDeclaration(member)) {
-      return [ts.factory.updateGetAccessorDeclaration(
+    if (syntax.isGetAccessorDeclaration(member)) {
+      return [syntax.factory.updateGetAccessorDeclaration(
         member,
         member.modifiers,
         member.name,
@@ -3278,8 +3303,8 @@ function classShape(node: ts.ClassDeclaration): ts.ClassDeclaration {
         undefined,
       )]
     }
-    if (ts.isSetAccessorDeclaration(member)) {
-      return [ts.factory.updateSetAccessorDeclaration(
+    if (syntax.isSetAccessorDeclaration(member)) {
+      return [syntax.factory.updateSetAccessorDeclaration(
         member,
         member.modifiers,
         member.name,
@@ -3287,8 +3312,8 @@ function classShape(node: ts.ClassDeclaration): ts.ClassDeclaration {
         undefined,
       )]
     }
-    if (ts.isPropertyDeclaration(member)) {
-      return [ts.factory.updatePropertyDeclaration(
+    if (syntax.isPropertyDeclaration(member)) {
+      return [syntax.factory.updatePropertyDeclaration(
         member,
         member.modifiers,
         member.name,
@@ -3299,7 +3324,7 @@ function classShape(node: ts.ClassDeclaration): ts.ClassDeclaration {
     }
     return [member]
   })
-  return ts.factory.updateClassDeclaration(
+  return syntax.factory.updateClassDeclaration(
     node,
     node.modifiers,
     node.name,
@@ -3310,13 +3335,13 @@ function classShape(node: ts.ClassDeclaration): ts.ClassDeclaration {
 }
 
 function documentationOf(node: ts.Node): DocumentationModel {
-  const blocks = ts.getJSDocCommentsAndTags(node).filter(ts.isJSDoc)
+  const blocks = syntax.getJSDocCommentsAndTags(node).filter(syntax.isJSDoc)
   const block = blocks.at(-1)
   if (block === undefined) return EMPTY_DOCUMENTATION
-  const description = normalizedDocText(ts.getTextOfJSDocComment(block.comment))
-  const tags: JsDocTagModel[] = ts.getJSDocTags(node).map((tag) => {
+  const description = normalizedDocText(syntax.getTextOfJSDocComment(block.comment))
+  const tags: JsDocTagModel[] = syntax.getJSDocTags(node).map((tag) => {
     const named = tag as ts.JSDocTag & { name?: ts.Node }
-    const comment = normalizedDocText(ts.getTextOfJSDocComment(tag.comment))
+    const comment = normalizedDocText(syntax.getTextOfJSDocComment(tag.comment))
     return {
       name: tag.tagName.text,
       ...(named.name === undefined ? {} : { argument: named.name.getText() }),
@@ -3348,7 +3373,7 @@ function firstSentence(value: string): string {
 function rawJsDoc(node: ts.Node): string {
   const sourceFile = node.getSourceFile()
   const source = sourceFile.getFullText()
-  const ranges = ts.getLeadingCommentRanges(source, node.getFullStart()) as ts.CommentRange[]
+  const ranges = syntax.getLeadingCommentRanges(source, node.getFullStart()) as ts.CommentRange[]
   const range = ranges.filter(candidate => source.slice(candidate.pos, candidate.pos + 3) === '/**').at(-1) as ts.CommentRange
   const raw = source.slice(range.pos, range.end)
   const { line } = sourceFile.getLineAndCharacterOfPosition(range.pos)
@@ -3360,9 +3385,9 @@ function rawJsDoc(node: ts.Node): string {
 }
 
 function typertMode(node: ts.Node): 'object' | 'schema' | undefined {
-  for (const tag of ts.getJSDocTags(node)) {
+  for (const tag of syntax.getJSDocTags(node)) {
     if (tag.tagName.text !== 'typert') continue
-    const mode = (ts.getTextOfJSDocComment(tag.comment) ?? '').trim().split(/\s+/, 1)[0]
+    const mode = (syntax.getTextOfJSDocComment(tag.comment) ?? '').trim().split(/\s+/, 1)[0]
     if (mode === 'object') return 'object'
     if (mode === '' || mode === 'schema' || mode === 'type') return 'schema'
   }
@@ -3370,19 +3395,19 @@ function typertMode(node: ts.Node): 'object' | 'schema' | undefined {
 }
 
 function typertServiceTag(node: ts.Node): ts.JSDocTag | undefined {
-  return ts.getJSDocTags(node).find(tag => tag.tagName.text === 'typert'
-    && (ts.getTextOfJSDocComment(tag.comment) ?? '').trim().split(/\s+/, 1)[0] === 'service')
+  return syntax.getJSDocTags(node).find(tag => tag.tagName.text === 'typert'
+    && (syntax.getTextOfJSDocComment(tag.comment) ?? '').trim().split(/\s+/, 1)[0] === 'service')
 }
 
 function memberName(name: ts.PropertyName | ts.BindingName): string {
-  if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name) || ts.isStringLiteral(name)
-    || ts.isNumericLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) return name.text
-  if (ts.isComputedPropertyName(name)) return `[${name.expression.getText()}]`
+  if (syntax.isIdentifier(name) || syntax.isPrivateIdentifier(name) || syntax.isStringLiteral(name)
+    || syntax.isNumericLiteral(name) || syntax.isNoSubstitutionTemplateLiteral(name)) return name.text
+  if (syntax.isComputedPropertyName(name)) return `[${name.expression.getText()}]`
   return name.getText()
 }
 
 function stringLiteralValue(node: ts.Node | undefined): string | undefined {
-  return node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+  return node !== undefined && (syntax.isStringLiteral(node) || syntax.isNoSubstitutionTemplateLiteral(node))
     ? node.text
     : undefined
 }
@@ -3394,8 +3419,8 @@ function isRemoteSegment(value: string): boolean {
 }
 
 function expressionName(node: ts.Expression): string | undefined {
-  if (ts.isIdentifier(node)) return node.text
-  if (ts.isPropertyAccessExpression(node)) return node.name.text
+  if (syntax.isIdentifier(node)) return node.text
+  if (syntax.isPropertyAccessExpression(node)) return node.name.text
   return undefined
 }
 
@@ -3404,14 +3429,19 @@ function packageExportSpecifier(packageName: string, subpath: string): string {
 }
 
 function visibilityOf(node: ts.Node): MemberVisibility {
-  if ('name' in node && node.name !== undefined && ts.isPrivateIdentifier(node.name as ts.Node)) return 'private'
-  if (hasModifier(node, ts.SyntaxKind.PrivateKeyword)) return 'private'
-  if (hasModifier(node, ts.SyntaxKind.ProtectedKeyword)) return 'protected'
+  if ('name' in node && node.name !== undefined && syntax.isPrivateIdentifier(node.name as ts.Node)) return 'private'
+  if (hasModifier(node, syntax.SyntaxKind.PrivateKeyword)) return 'private'
+  if (hasModifier(node, syntax.SyntaxKind.ProtectedKeyword)) return 'protected'
   return 'public'
 }
 
+function hasQuestionToken(node: ts.Node): boolean {
+  if ('questionToken' in node && node.questionToken !== undefined) return true
+  return 'postfixToken' in node && (node.postfixToken as ts.Node | undefined)?.kind === syntax.SyntaxKind.QuestionToken
+}
+
 function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
-  return (ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined)?.some(modifier => modifier.kind === kind) ?? false
+  return (syntax.canHaveModifiers(node) ? syntax.getModifiers(node) : undefined)?.some(modifier => modifier.kind === kind) ?? false
 }
 
 function exposableMember(member: MemberModel): boolean {
@@ -3420,38 +3450,38 @@ function exposableMember(member: MemberModel): boolean {
 
 function keywordName(kind: ts.SyntaxKind): KeywordTypeName | undefined {
   switch (kind) {
-    case ts.SyntaxKind.AnyKeyword: return 'any'
-    case ts.SyntaxKind.BigIntKeyword: return 'bigint'
-    case ts.SyntaxKind.BooleanKeyword: return 'boolean'
-    case ts.SyntaxKind.NeverKeyword: return 'never'
-    case ts.SyntaxKind.NumberKeyword: return 'number'
-    case ts.SyntaxKind.ObjectKeyword: return 'object'
-    case ts.SyntaxKind.StringKeyword: return 'string'
-    case ts.SyntaxKind.SymbolKeyword: return 'symbol'
-    case ts.SyntaxKind.UndefinedKeyword: return 'undefined'
-    case ts.SyntaxKind.UnknownKeyword: return 'unknown'
-    case ts.SyntaxKind.VoidKeyword: return 'void'
+    case syntax.SyntaxKind.AnyKeyword: return 'any'
+    case syntax.SyntaxKind.BigIntKeyword: return 'bigint'
+    case syntax.SyntaxKind.BooleanKeyword: return 'boolean'
+    case syntax.SyntaxKind.NeverKeyword: return 'never'
+    case syntax.SyntaxKind.NumberKeyword: return 'number'
+    case syntax.SyntaxKind.ObjectKeyword: return 'object'
+    case syntax.SyntaxKind.StringKeyword: return 'string'
+    case syntax.SyntaxKind.SymbolKeyword: return 'symbol'
+    case syntax.SyntaxKind.UndefinedKeyword: return 'undefined'
+    case syntax.SyntaxKind.UnknownKeyword: return 'unknown'
+    case syntax.SyntaxKind.VoidKeyword: return 'void'
     default: return undefined
   }
 }
 
 function literalModel(node: ts.LiteralTypeNode): Omit<Extract<TypeNodeModel, { kind: 'literal' }>, 'id'> {
   const literal = node.literal
-  if (ts.isStringLiteral(literal)) return { kind: 'literal', value: literal.text, text: literal.getText() }
-  if (ts.isNoSubstitutionTemplateLiteral(literal)) {
+  if (syntax.isStringLiteral(literal)) return { kind: 'literal', value: literal.text, text: literal.getText() }
+  if (syntax.isNoSubstitutionTemplateLiteral(literal)) {
     return { kind: 'literal', value: literal.text, text: literal.getText() }
   }
-  if (ts.isNumericLiteral(literal)) return { kind: 'literal', value: Number(literal.text), text: literal.getText() }
-  if (ts.isBigIntLiteral(literal)) return { kind: 'literal', value: BigInt(literal.text.slice(0, -1)), text: literal.getText() }
-  if (literal.kind === ts.SyntaxKind.TrueKeyword) return { kind: 'literal', value: true, text: 'true' }
-  if (literal.kind === ts.SyntaxKind.FalseKeyword) return { kind: 'literal', value: false, text: 'false' }
-  if (literal.kind === ts.SyntaxKind.NullKeyword) return { kind: 'literal', value: null, text: 'null' }
+  if (syntax.isNumericLiteral(literal)) return { kind: 'literal', value: Number(literal.text), text: literal.getText() }
+  if (syntax.isBigIntLiteral(literal)) return { kind: 'literal', value: BigInt(literal.text.slice(0, -1)), text: literal.getText() }
+  if (literal.kind === syntax.SyntaxKind.TrueKeyword) return { kind: 'literal', value: true, text: 'true' }
+  if (literal.kind === syntax.SyntaxKind.FalseKeyword) return { kind: 'literal', value: false, text: 'false' }
+  if (literal.kind === syntax.SyntaxKind.NullKeyword) return { kind: 'literal', value: null, text: 'null' }
   /* v8 ignore else -- all remaining LiteralTypeNode syntax is a signed numeric or bigint literal. */
-  if (ts.isPrefixUnaryExpression(literal)
-    && (ts.isNumericLiteral(literal.operand) || ts.isBigIntLiteral(literal.operand))) {
+  if (syntax.isPrefixUnaryExpression(literal)
+    && (syntax.isNumericLiteral(literal.operand) || syntax.isBigIntLiteral(literal.operand))) {
     return {
       kind: 'literal',
-      value: ts.isBigIntLiteral(literal.operand)
+      value: syntax.isBigIntLiteral(literal.operand)
         ? BigInt(literal.getText().slice(0, -1))
         : Number(literal.getText()),
       text: literal.getText(),
@@ -3463,8 +3493,8 @@ function literalModel(node: ts.LiteralTypeNode): Omit<Extract<TypeNodeModel, { k
 
 function modifierMode(token: ts.ReadonlyKeyword | ts.PlusToken | ts.MinusToken | ts.QuestionToken | undefined):
   'add' | 'remove' | 'preserve' {
-  if (token?.kind === ts.SyntaxKind.PlusToken) return 'add'
-  if (token?.kind === ts.SyntaxKind.MinusToken) return 'remove'
+  if (token?.kind === syntax.SyntaxKind.PlusToken) return 'add'
+  if (token?.kind === syntax.SyntaxKind.MinusToken) return 'remove'
   return token === undefined ? 'preserve' : 'add'
 }
 
@@ -3477,22 +3507,22 @@ function annotationPosition(
 }
 
 function moduleSpecifierOf(node: ReferenceSite): string | undefined {
-  if (ts.isImportTypeNode(node)) {
+  if (syntax.isImportTypeNode(node)) {
     const argument = node.argument as ts.LiteralTypeNode & { readonly literal: ts.StringLiteral }
     return argument.literal.text
   }
-  const symbol = ts.isTypeReferenceNode(node)
+  const symbol = syntax.isTypeReferenceNode(node)
     ? node.typeName
     : node.expression
   const sourceFile = node.getSourceFile()
-  const first = ts.isIdentifier(symbol) ? symbol.text : symbol.getFirstToken(sourceFile)?.getText(sourceFile)
+  const first = syntax.isIdentifier(symbol) ? symbol.text : symbol.getFirstToken(sourceFile)?.getText(sourceFile)
   return first === undefined ? undefined : importBindingOf(sourceFile, first)?.specifier
 }
 
 function authoredExportName(node: ReferenceSite, moduleSpecifier: string): string {
-  if (ts.isImportTypeNode(node)) return (node.qualifier as ts.EntityName).getText().split('.')[0] as string
+  if (syntax.isImportTypeNode(node)) return (node.qualifier as ts.EntityName).getText().split('.')[0] as string
 
-  const referenced = ts.isTypeReferenceNode(node)
+  const referenced = syntax.isTypeReferenceNode(node)
     ? node.typeName.getText().split('.')
     : node.expression.getText().split('.')
   const localName = referenced[0] as string
@@ -3504,13 +3534,13 @@ function authoredExportName(node: ReferenceSite, moduleSpecifier: string): strin
 
 function importBindingOf(sourceFile: ts.SourceFile, localName: string): ImportBinding | undefined {
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || statement.importClause === undefined
-      || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+    if (!syntax.isImportDeclaration(statement) || statement.importClause === undefined
+      || !syntax.isStringLiteral(statement.moduleSpecifier)) continue
     const specifier = statement.moduleSpecifier.text
     if (statement.importClause.name?.text === localName) return { specifier, name: 'default' }
     const bindings = statement.importClause.namedBindings
     if (bindings === undefined) continue
-    if (ts.isNamespaceImport(bindings)) {
+    if (syntax.isNamespaceImport(bindings)) {
       if (bindings.name.text === localName) return { specifier }
       continue
     }
@@ -3523,8 +3553,8 @@ function importBindingOf(sourceFile: ts.SourceFile, localName: string): ImportBi
 function importTypeAttributesText(node: ts.ImportTypeNode): string {
   const sourceFile = node.getSourceFile()
   const children = node.getChildren(sourceFile)
-  const comma = children.find(child => child.kind === ts.SyntaxKind.CommaToken) as ts.Node
-  const close = children.find(child => child.kind === ts.SyntaxKind.CloseParenToken) as ts.Node
+  const comma = children.find(child => child.kind === syntax.SyntaxKind.CommaToken) as ts.Node
+  const close = children.find(child => child.kind === syntax.SyntaxKind.CloseParenToken) as ts.Node
   return sourceFile.text.slice(comma.end, close.pos).trim()
 }
 
@@ -3558,15 +3588,15 @@ function externalModuleIdentityForFile(file: string): ModuleIdentity | undefined
 
 function isStandardLibraryFile(file: string): boolean {
   const base = file.replaceAll('\\', '/')
-  return /\/typescript\/lib\/lib\.[^/]+\.d\.ts$/.test(base)
+  return /\/(?:typescript\/lib|@tsrs\/[^/]+|@typescript\/typescript-[^/]+\/lib)\/lib\.[^/]+\.d\.ts$/.test(base)
 }
 
 function formatDiagnostic(diagnostic: ts.Diagnostic): string {
-  return ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+  return syntax.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
 }
 
 function formatProgramDiagnostic(root: string, face: TypertFace, diagnostic: ts.DiagnosticWithLocation): string {
-  const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+  const message = syntax.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
   const position = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start)
   const file = slash(relative(root, diagnostic.file.fileName))
   return `typert(${face}): ${file}:${String(position.line + 1)}:${String(position.character + 1)}: TypeScript TS${String(diagnostic.code)}: ${message}`

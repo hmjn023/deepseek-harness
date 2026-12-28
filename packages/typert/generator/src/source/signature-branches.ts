@@ -1,5 +1,6 @@
 /** Call signature identities from one compiler face, including deferred generic branches. */
-import ts from 'typescript'
+import type ts from 'typescript'
+import { syntax } from '../compiler/runtime.ts'
 import type { SourceFactsInput } from '../compiler/analyzer.ts'
 
 /** Uninstantiated conditional types can hide both members and call signatures from the enclosing type. */
@@ -8,7 +9,7 @@ function branches(checker: ts.TypeChecker, type: ts.Type): ReadonlySet<ts.Type> 
   for (const part of types) {
     if (part.isUnionOrIntersection()) {
       for (const branch of part.types) types.add(branch)
-    } else if (part.flags & ts.TypeFlags.Conditional) {
+    } else if (part.flags & syntax.TypeFlags.Conditional) {
       const { trueType, falseType } = (part as ts.ConditionalType).root.node
       types.add(checker.getTypeFromTypeNode(trueType))
       types.add(checker.getTypeFromTypeNode(falseType))
