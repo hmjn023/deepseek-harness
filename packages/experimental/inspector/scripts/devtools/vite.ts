@@ -2,6 +2,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { API } from 'tsrs/sync'
 import { build, type Plugin, type InlineConfig } from 'vite'
 import { frontendImages, frontendSourceRoot, imagesModule } from './inputs.ts'
 import { configureCodeMirrorBrowser, configureHostPerformanceSource, cssTextModule, restoreModuleUrls } from './source.ts'
@@ -28,6 +29,7 @@ export async function buildFrontend(output: string): Promise<void> {
 export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATTERN = LOCAL_FETCH_PATTERN;`],
     ['panels/timeline/EasterEgg.js', 'export const SHOULD_SHOW_EASTER_EGG = false;'],
   ])
+  using compiler = new API()
   const sourcePlugin = (): Plugin => ({
     name: 'dsh-devtools-source', enforce: 'pre',
     async resolveId(request, importer) {
@@ -62,7 +64,7 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
       if (!id.replaceAll('\\', '/').startsWith(front.replaceAll('\\', '/') + '/') || !/\.(?:ts|m?js)$/u.test(id)) return null
       const path = relative(front, id).split('\\').join('/')
       return { code: restoreModuleUrls(path, configureCodeMirrorBrowser(path,
-        configureHostPerformanceSource(path, code))), map: null }
+        configureHostPerformanceSource(path, code)), compiler), map: null }
     },
   })
   const base: InlineConfig = {
