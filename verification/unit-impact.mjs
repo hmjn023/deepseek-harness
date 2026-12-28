@@ -1,15 +1,6 @@
 import { globSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
-
-// Keep the two Vitest projects together. Vitest owns platform exclusions and pool selection.
-export const unitTestGlobs = [
-  'packages/*/*/tests/**/*.spec.{ts,tsx}',
-  'vendor/*/tests/**/*.spec.{ts,tsx}',
-  'vendor/im/*/tests/**/*.spec.{ts,tsx}',
-  'apps/*/tests/**/*.spec.{ts,tsx}',
-  'scripts/**/*.spec.ts',
-  'website/tests/**/*.spec.ts',
-]
+import { unitTestGlobs, unitProjectExcludes } from '../scripts/vitest-unit-projects.ts'
 
 function paths(root, patterns) {
   return globSync(patterns, { cwd: root, exclude: ['**/node_modules/**'] })
@@ -91,10 +82,13 @@ function scriptImpact(root, edits, tests, workspace, inventory) {
  * Select unit files for repo-relative paths, including both sides of renames.
  * @param root - Absolute repository root.
  * @param changedPaths - Tracked changes and untracked inputs.
- * @returns Sorted test files, full inventory size and selection reasons.
+ * @param platform - Host platform used by Vitest.
+ * @returns Sorted test files, enabled inventory size and selection reasons.
  */
-export async function unitImpact(root, changedPaths) {
-  const inventory = paths(root, unitTestGlobs)
+export async function unitImpact(root, changedPaths, platform = process.platform) {
+  const excluded = new Set(paths(root, unitProjectExcludes(platform)))
+  const specs = new Set(paths(root, unitTestGlobs))
+  const inventory = [...specs].filter(file => !excluded.has(file))
   const total = inventory.length
   const all = reason => ({ files: inventory, total, reasons: [reason] })
   const selected = new Set()
@@ -104,8 +98,11 @@ export async function unitImpact(root, changedPaths) {
   for (const path of changedPaths) {
     const file = posix.normalize(path.replaceAll('\\', '/'))
     if (/^(verification|docs)\//.test(file) || /(?:^|\/)README(?:\.zh)?\.md$/.test(file)) continue
-    if (inventory.includes(file)) selected.add(file)
-    else if (file.startsWith('apps/web/tests/') || /\/tests\/.*\.(e2e|snapshot)\.ts$/.test(file)) tests.push(file)
+    if (specs.has(file)) {
+      if (!excluded.has(file)) selected.add(file)
+      continue
+    }
+    if (file.startsWith('apps/web/tests/') || /\/tests\/.*\.(e2e|snapshot)\.ts$/.test(file)) tests.push(file)
     else if (file.startsWith('scripts/')) scripts.push(file)
     else if (owner(file)) changed.push(file)
     else if (!/^[^/]+\.md$/.test(file)) return all('Shared or unrecognized unit input: ' + file)

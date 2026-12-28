@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { unitImpact, unitTestGlobs } from './unit-impact.mjs'
+import { unitImpact } from './unit-impact.mjs'
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'unit-impact-'))
@@ -21,10 +21,27 @@ function fixture(t) {
   return { root, write, pkg }
 }
 
-test('selection matches the Vitest root include list before platform exclusions', () => {
-  const config = readFileSync(new URL('../vitest.config.ts', import.meta.url), 'utf8')
-  const includes = config.split('const testIncludes = [')[1].split('\n]')[0]
-  assert.deepEqual([...includes.matchAll(/^\s*'([^']+)'/gm)].map(match => match[1]), unitTestGlobs)
+test('matches exclusions shared by both Vitest projects and keeps enabled process-bound files', async t => {
+  const { root, write } = fixture(t)
+  const spawn = write('packages/subprocess/subprocess-local/tests/spawn.spec.ts')
+  const exit = write('packages/subprocess/subprocess-local/tests/process-exit.spec.ts')
+  const watch = write('packages/experimental/webworker-runtime/tests/node/fs-watch-stream.spec.ts')
+  const shell = write('packages/shell/bash-local/tests/nested/command.spec.ts')
+  const ssh = write('packages/experimental/exec-host-ssh/tests/transport.spec.ts')
+  const sshEnabled = write('packages/experimental/exec-host-ssh/tests/windows-launch.spec.ts')
+  const shared = ['packages/core/other/tests/main.spec.ts', exit, sshEnabled]
+  for (const [platform, enabled] of [
+    ['win32', shared],
+    ['darwin', [...shared, spawn, shell, ssh]],
+    ['linux', [...shared, spawn, shell, ssh, watch]],
+  ]) {
+    const plan = await unitImpact(root, ['pnpm-lock.yaml'], platform)
+    assert.deepEqual(plan.files, enabled.sort(), platform)
+    assert.equal(plan.total, enabled.length)
+  }
+  assert.deepEqual((await unitImpact(root, [spawn], 'win32')).files, [])
+  assert.deepEqual((await unitImpact(root, [watch], 'darwin')).files, [])
+  assert.deepEqual((await unitImpact(root, [spawn, exit], 'win32')).files, [exit])
 })
 
 test('isolates changed specs, honors empty scope and leaves non-unit inputs to their lanes', async t => {
