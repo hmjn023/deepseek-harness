@@ -265,6 +265,7 @@ export async function watchClientPlugins(
     workspace: [...pluginDirs],
     configLoader: 'native',
     watch: true,
+    report: false,
     // Workspace hooks override inline hooks; onSuccess runs after each package's build:done work.
     onSuccess: (options) => {
       if (initialized.has(options)) return
