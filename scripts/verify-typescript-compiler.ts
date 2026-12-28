@@ -276,7 +276,7 @@ function startsProcess(literal: ts.Node): boolean {
  * @param file - Repository-relative path; its extension selects JSX parsing.
  * @param text - Source text.
  * @returns One violation per string or template literal that holds a compiler invocation. A literal that is
- *   exactly an implementation name, such as `'tsrs'`, is a violation only as an argument of a
+ *   exactly an implementation name, including Typert's `'tsgo'` API selector, is a violation only as an argument of a
  *   {@link PROCESS_STARTERS} call, directly or as an element of an array literal argument; anywhere else it
  *   selects a compiler and does not start one.
  */
@@ -286,7 +286,8 @@ export function codeViolations(file: string, text: string): CompilerCallViolatio
   const violations: CompilerCallViolation[] = []
   const visit = (node: ts.Node): void => {
     const literal = ts.isStringLiteralLike(node) ? node.text : ts.isTemplateExpression(node) ? node.head.text : undefined
-    if (literal !== undefined && (!isCompiler(literal) || startsProcess(node)) && compilerInvocations(literal).length > 0) {
+    const selection = literal !== undefined && (isCompiler(literal) || literal === 'tsgo')
+    if (literal !== undefined && (!selection || startsProcess(node)) && compilerInvocations(literal).length > 0) {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart(source))
       violations.push({ file, where: String(line + 1), text: (node.getText(source).split('\n')[0] ?? '').trim() })
     }
