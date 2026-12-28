@@ -52,12 +52,17 @@ function inputPath(file) {
 const change = values.path
   ? { files: [...new Set(values.path.map(inputPath))] }
   : changes(root, positionals[0] ?? 'HEAD')
-const inputs = change.sha ? productInputs(root, change.sha, change.files) : change.files
+// GitHub discovers workflows directly under this directory. Keep other CI inputs in the product graph.
+const workflow = /^\.github\/workflows\/[^/]+\.ya?ml$/
+const candidates = change.files.filter(file => !workflow.test(file) && file !== '.github/AGENTS.md')
+const inputs = change.sha ? productInputs(root, change.sha, candidates) : candidates
 const prior = baseline(root, values.baseline)
 const plan = {
   change, baseline: prior.commit ?? null, unavailable: prior.unavailable, lanes: {},
 }
-if (lanes.has('self')) plan.self = change.files.some(path => path.startsWith('verification/') || path === 'package.json')
+if (lanes.has('self')) {
+  plan.self = change.files.some(path => workflow.test(path) || path.startsWith('verification/') || path === 'package.json')
+}
 if (lanes.has('unit')) plan.lanes.unit = await unitImpact(root, inputs)
 if (lanes.has('web')) plan.lanes.web = await webImpact(root, inputs)
 for (const lane of ['expected', 'snapshot', 'e2e']) {

@@ -99,10 +99,29 @@ test('reporter keeps nested names and errors but discards sensitive diagnostics'
   })
 })
 
-test('CLI prints complete JSON for broad changes and rejects ambiguous selections', () => {
-  const list = (...args) => JSON.parse(execFileSync(process.execPath, ['verification/diff.mjs', '--list', ...args], {
+function list(...args) {
+  return JSON.parse(execFileSync(process.execPath, ['verification/diff.mjs', '--list', ...args], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 ** 2,
   }))
+}
+
+test('workflow edits select self-tests and retain the product scope in mixed changes', () => {
+  const workflows = ['.github/workflows/ci.yml', '.github/workflows/removed.yaml']
+  const plan = list(...workflows.flatMap(file => ['--path', file]))
+  assert.deepEqual(plan.change.files, workflows)
+  assert.equal(plan.self, true)
+  assert.deepEqual(plan.lanes.unit.files, [])
+  assert.deepEqual(plan.lanes.web.files, [])
+
+  const unit = 'packages/util/deque/tests/deque.spec.ts'
+  const web = 'apps/web/tests/composer-shortcuts.e2e.ts'
+  const mixed = list('--path', workflows[0], '--path', unit, '--path', web)
+  assert.equal(mixed.self, true)
+  assert.ok(mixed.lanes.unit.files.includes(unit))
+  assert.deepEqual(mixed.lanes.web.files, [web])
+})
+
+test('CLI prints complete JSON for broad changes and rejects ambiguous selections', () => {
   const plan = list('--path', 'pnpm-lock.yaml')
   for (const lane of ['unit', 'web']) {
     assert.ok(plan.lanes[lane].total > 0)
