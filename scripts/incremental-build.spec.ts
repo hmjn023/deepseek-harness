@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { API } from 'tsrs/sync'
 import { expect, it, onTestFinished } from 'vitest'
+import { libraryBuildSteps } from './compile-referenced-projects.ts'
 import { incrementalBuild, narrowGates } from './incremental-build.ts'
 import type { Gate } from './run-gates.ts'
 
@@ -14,7 +16,7 @@ const web = 'apps/web/src/main.ts'
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'dsh-incremental-'))
-  onTestFinished(() => rmSync(root, { force: true, recursive: true }))
+  onTestFinished(() => { rmSync(root, { force: true, recursive: true }) })
   execFileSync('git', ['init', '--quiet'], { cwd: root })
   function write(path: string, content: string) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -34,8 +36,35 @@ function fixture() {
   write(host, 'export {}')
   mkdirSync(join(root, '.dsh-build'))
   const start = (env = {}) => incrementalBuild(root, 'compiler', env)
-  return { start, write }
+  return { root, start, write }
 }
+
+it('borrows one compiler across ambient, split and aggregate planning and records after disposal', async () => {
+  const { root, start, write } = fixture()
+  for (const face of ['host', 'client']) {
+    write(`tsconfig.${face}.json`, JSON.stringify({
+      compilerOptions: { noEmit: true }, files: [], references: [{ path: owner + '/tsconfig.' + face + '.json' }],
+    }))
+  }
+  ;(await start()).record()
+  write(client, 'export declare const value: number')
+  async function plan() {
+    using api = new API({ cwd: root, collectTiming: true })
+    const edit = await incrementalBuild(root, 'compiler', {}, api)
+    expect(edit.selection).toEqual({ ...empty, 'client-bundle': [owner] })
+    // Assert operations on this session, independently of their elapsed time.
+    const split = api.getTimingInfo()
+    expect(split.totals.sourceFilesFetched).toBeGreaterThan(0)
+    expect(split.recentRequests.filter(r => r.method === 'parseConfigFile')).toHaveLength(2)
+    api.resetTimingInfo()
+    libraryBuildSteps(root, 'tsrs', 'all', 'checked', api)
+    expect(api.getTimingInfo().recentRequests.filter(r => r.method === 'parseConfigFile')).toHaveLength(2)
+    return edit.record
+  }
+  const record = await plan()
+  record()
+  expect((await start()).selection).toEqual({ ...empty, reuseDesktop: true, reuseWeb: true })
+})
 
 it('runs only browser bundles for split browser edits, including a new dirty badge', async () => {
   const { start, write } = fixture()

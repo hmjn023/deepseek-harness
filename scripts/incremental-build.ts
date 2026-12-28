@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { isModuleDeclaration } from 'tsrs/ast'
-import { API } from 'tsrs/sync'
+import type { API } from 'tsrs/sync'
 import { buildImpacts } from './build-impact.ts'
 import type { Gate } from './run-gates.ts'
-import { buildConfig } from './ts-project.ts'
+import { buildConfig, planningSession } from './ts-project.ts'
 import { typertContributors } from './typert-contributors.ts'
 import { outputDigests } from './verify-compiler-parity.ts'
 
@@ -26,21 +26,14 @@ function digest(value: string | Buffer): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
-// A planning pass may have no uncached inputs. Open at most one session and
-// close it on every exit, including a fallback to the full graph.
-function planningSession(root: string) {
-  let api: API | undefined
-  return {
-    get compiler(): API { return api ??= new API({ cwd: root }) },
-    [Symbol.dispose]() { api?.close() },
-  }
-}
+type Session = ReturnType<typeof planningSession>
 
 function inputs(
   root: string,
   compiler: string,
   environment: Readonly<Record<string, string | undefined>>,
-  previous?: Inputs,
+  session: Session,
+  previous?: Partial<Inputs>,
 ): Inputs {
   const { DSH_CLIENT_GIT_DIRTY: dirty, ...values } = environment
   const shared = createHash('sha256').update(JSON.stringify([
@@ -50,8 +43,6 @@ function inputs(
   ]))
   const sources: Record<string, string> = {}
   const ambient: Record<string, string> = {}
-  // A warm scan can reuse every ambient digest without starting a compiler.
-  using session = planningSession(root)
   // Include untracked source edits. Build products and package manager trees are ignored by Git.
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
     cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
@@ -72,7 +63,7 @@ function inputs(
     // Ambient contributions cross the workspace dependency graph. Include their text
     // in the shared key so ordinary implementation changes can still be local.
     if (/\.[cm]?tsx?$/.test(file) && data.includes('declare')) {
-      const cached = previous?.sources?.[file] === sources[file] ? previous?.ambient?.[file] : undefined
+      const cached = previous?.sources?.[file] === sources[file] ? previous.ambient?.[file] : undefined
       if (cached !== undefined) ambient[file] = cached
       else {
         using lease = session.compiler.createSourceFile(path, data.toString())
@@ -111,15 +102,14 @@ function webDigest(root: string): string | undefined {
 
 // A split project compiles its browser-only sources after the Host pass.
 // Shared files and packages without both configs stay in both graphs.
-function hostSources(root: string, changed: string[]): string[] {
-  using session = planningSession(root)
+function hostSources(root: string, changed: string[], api: API): string[] {
   const projects = new Map<string, Set<string>>()
   function included(dir: string, face: string, file: string): boolean | undefined {
     const config = join(dir, 'tsconfig.' + face + '.json')
     let files = projects.get(config)
     if (!files) {
       if (!existsSync(config)) return
-      const parsed = buildConfig(session.compiler, config)
+      const parsed = buildConfig(api, config)
       if (parsed.errors.length) return
       files = new Set(parsed.fileNames.map(name => relative(root, name).replaceAll('\\', '/')))
       projects.set(config, files)
@@ -133,7 +123,7 @@ function hostSources(root: string, changed: string[]): string[] {
   })
 }
 
-async function select(root: string, previous: Inputs, next: Inputs, web?: string): Promise<Selection | undefined> {
+async function select(root: string, previous: Inputs, next: Inputs, session: Session, web?: string): Promise<Selection | undefined> {
   const files = Object.keys(next.sources)
   if (files.length !== Object.keys(previous.sources).length || files.some(file => !Object.hasOwn(previous.sources, file))) return
   const edits = files.filter(file => previous.sources[file] !== next.sources[file])
@@ -148,8 +138,8 @@ async function select(root: string, previous: Inputs, next: Inputs, web?: string
     }
     return plan
   }
-  const { host, client } = buildImpacts(root)
-  const hostChanges = hostSources(root, changed)
+  const { host, client } = buildImpacts(root, session.compiler)
+  const hostChanges = hostSources(root, changed, session.compiler)
   const affected = new Set(host.dependents(hostChanges))
   const names = [...typertContributors(root)]
     .filter(([, owner]) => affected.has(relative(root, owner.dir).replaceAll('\\', '/')))
@@ -196,19 +186,26 @@ export function narrowGates(gates: Gate[], selection?: Selection): Gate[] {
  * @param root - Repository root.
  * @param compiler - Selected compiler description.
  * @param environment - Resolved public client values.
+ * @param api - native session borrowed during selection only.
  * @returns Optional gate selection and a checkpoint writer for the successful build.
  */
-export async function incrementalBuild(root: string, compiler: string, environment: Readonly<Record<string, string | undefined>>) {
+export async function incrementalBuild(
+  root: string,
+  compiler: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  api?: API,
+) {
   const path = join(root, '.dsh-build/incremental.json')
   let before: Inputs | undefined
   let selection: Selection | undefined
   try {
+    using session = planningSession(root, api)
     const prior = existsSync(path)
       ? JSON.parse(readFileSync(path, 'utf8')) as { inputs: Inputs; outputs: string; web?: string }
       : undefined
-    before = inputs(root, compiler, environment, prior?.inputs)
+    before = inputs(root, compiler, environment, session, prior?.inputs)
     if (prior && prior.inputs.shared === before.shared && prior.outputs === outputs(root)) {
-      selection = await select(root, prior.inputs, before, prior.web)
+      selection = await select(root, prior.inputs, before, session, prior.web)
     }
   } catch (error) {
     console.warn('build: using full graph', error)
@@ -217,11 +214,13 @@ export async function incrementalBuild(root: string, compiler: string, environme
   if (selection) console.log('build: incremental', Object.entries(selection).map(([id, list]) => id + '=' + String(Array.isArray(list) ? list.length : list)).join(' '))
   return {
     selection,
-    record() {
+    record(this: void) {
       if (!before) return
       try {
+        // The plan has been disposed before compilation. Recheck with a fresh lazy session.
+        using session = planningSession(root)
         const hash = outputs(root)
-        if (JSON.stringify(before) === JSON.stringify(inputs(root, compiler, environment, before))) {
+        if (JSON.stringify(before) === JSON.stringify(inputs(root, compiler, environment, session, before))) {
           writeFileSync(path, JSON.stringify({ inputs: before, outputs: hash, web: webDigest(root) }))
         }
       } catch (error) {

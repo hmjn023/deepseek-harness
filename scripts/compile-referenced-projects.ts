@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { API } from 'tsrs/sync'
 import { pnpmCommand } from './release/process.ts'
-import { buildConfig } from './ts-project.ts'
+import { buildConfig, planningSession } from './ts-project.ts'
 import { compilerDisplayCommand, implementationArgs, resolveCommandCompiler } from './typescript-compiler.ts'
 import type { TypeScriptCompiler } from './typescript-compiler.ts'
 
@@ -51,6 +51,7 @@ export function runPnpmCommand(root: string, args: readonly string[]): void {
  * @param root - Repository root containing the aggregate tsconfig.
  * @param face - Independent compiler face whose package projects are emitted.
  * @param mode - Check package types by default; benchmark emission defers diagnostics to required full builds.
+ * @param api - native session borrowed from the enclosing plan.
  * @returns Arguments after the compiler command, with repository-relative project paths.
  * @throws If the aggregate configuration is invalid, has no references, or can emit files.
  */
@@ -58,10 +59,11 @@ export function referencedProjectsArgs(
   root: string,
   face: 'host' | 'client',
   mode: CompilationMode = 'checked',
+  api?: API,
 ): string[] {
   const configPath = resolve(root, `tsconfig.${face}.json`)
-  using api = new API({ cwd: root })
-  const config = buildConfig(api, configPath)
+  using session = planningSession(root, api)
+  const config = buildConfig(session.compiler, configPath)
   const references = config.projectReferences
   if (references === undefined || references.length === 0) {
     throw new Error(`compile-referenced-projects: ${configPath} requires non-empty project references`)
@@ -125,13 +127,14 @@ function compilerStep(
   face: 'host' | 'client',
   mode: CompilationMode,
   needs: readonly LibraryStepId[],
+  api?: API,
 ): LibraryStep {
   return {
     id: face === 'host' ? 'host-src' : 'client-src',
     label: `${face} compiler`,
     displayCommand: compilerDisplayCommand(compiler, `-b${mode === 'benchmark-emit' ? ' --noCheck' : ''} <tsconfig.${face}.json references>`),
     command: process.execPath,
-    args: implementationArgs(compiler, referencedProjectsArgs(root, face, mode)),
+    args: implementationArgs(compiler, referencedProjectsArgs(root, face, mode, api)),
     needs,
   }
 }
@@ -165,6 +168,7 @@ function pnpmStep(id: LibraryStepId, label: string, args: readonly string[], nee
  * @param compiler - Compiler the calling command resolved; each compiler step starts it.
  * @param faces - `host` lists Typert generation, Host compilation, and bundling; `all` adds Desktop and Client.
  * @param mode - Check package types by default; benchmark emission defers diagnostics to required full builds.
+ * @param api - native session borrowed for both compiler faces.
  * @returns Steps with explicit compiler and bundle dependencies.
  * @throws If an aggregate configuration is invalid.
  */
@@ -173,17 +177,19 @@ export function libraryBuildSteps(
   compiler: TypeScriptCompiler,
   faces: 'host' | 'all',
   mode: CompilationMode = 'checked',
+  api?: API,
 ): LibraryStep[] {
+  using session = planningSession(root, api)
   const host: LibraryStep[] = [
     typertStep(),
-    compilerStep(root, compiler, 'host', mode, ['host-typert']),
+    compilerStep(root, compiler, 'host', mode, ['host-typert'], session.compiler),
     pnpmStep('host-bundle', 'Host bundle', ['exec', 'tsdown', '--config-loader', 'native', '--no-report', '--env.DSH_BUILD_FACE', 'host'], ['host-src']),
   ]
   if (faces === 'host') return host
   return [
     ...host,
     pnpmStep('desktop-bundle', 'Desktop bundle', ['--dir', 'apps/desktop', 'run', 'bundle', '--no-report'], ['host-bundle']),
-    compilerStep(root, compiler, 'client', mode, ['desktop-bundle']),
+    compilerStep(root, compiler, 'client', mode, ['desktop-bundle'], session.compiler),
     pnpmStep('client-bundle', 'Client bundle', ['exec', 'tsdown', '--config-loader', 'native', '--no-report', '--env.DSH_BUILD_FACE', 'client'], ['client-src']),
   ]
 }
@@ -199,9 +205,10 @@ export function libraryBuildSteps(
  * @throws If an aggregate configuration is invalid.
  */
 export function contractSteps(root: string, compiler: TypeScriptCompiler, faces: 'host' | 'all'): LibraryStep[] {
-  const host = [typertStep(), compilerStep(root, compiler, 'host', 'checked', ['host-typert'])]
+  using api = new API({ cwd: root })
+  const host = [typertStep(), compilerStep(root, compiler, 'host', 'checked', ['host-typert'], api)]
   if (faces === 'host') return host
-  return [...host, compilerStep(root, compiler, 'client', 'checked', ['host-src'])]
+  return [...host, compilerStep(root, compiler, 'client', 'checked', ['host-src'], api)]
 }
 
 function runStep(root: string, step: LibraryStep): void {

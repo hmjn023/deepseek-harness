@@ -26,6 +26,7 @@ import { spawnSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { API } from 'tsrs/sync'
 import {
   CLIENT_BUILD_RECORD_PATH,
   CLIENT_BUILD_PROFILE_SELECTOR,
@@ -170,6 +171,7 @@ export function animatorBuild(
  * @param serial - Whether each step must wait for the preceding step in report order.
  * @param animator - Whether the artifact steps include the Computer Use animator, as {@link animatorBuild} decides.
  * @param platform - Build host. Only macOS and Windows have a local Computer Use helper.
+ * @param api - native session borrowed from artifact planning.
  * @returns The gate graph in report order.
  * @throws If an aggregate configuration is invalid.
  */
@@ -181,6 +183,7 @@ export function buildGates(
   serial = false,
   animator = false,
   platform: NodeJS.Platform = process.platform,
+  api?: API,
 ): Gate[] {
   const env = { ...environment }
   const gates: Gate[] = []
@@ -191,7 +194,7 @@ export function buildGates(
       gates.push(pnpmGate('cua-helper', 'Computer Use helper', ['run', 'build:native-cua'], [], env))
     }
     if (animator) gates.push(pnpmGate('animator', 'Computer Use animator', ['--dir', ANIMATOR_PACKAGE, 'run', 'build:native'], [], env))
-    for (const step of libraryBuildSteps(root, compiler, 'all')) {
+    for (const step of libraryBuildSteps(root, compiler, 'all', 'checked', api)) {
       gates.push(libraryGate(step, step.id === 'host-src' ? ['native', ...step.needs] : step.needs, env))
     }
     gates.push(pnpmGate('web', 'Web build', ['--dir', 'apps/web', 'run', 'build', '--logLevel', 'warn'], ['client-bundle'], env))
@@ -304,8 +307,14 @@ async function main(): Promise<number> {
   rmSync(resolve(root, CLIENT_BUILD_RECORD_PATH), { force: true })
   const animator = animatorBuild(root, process.platform)
   if (animator.warning !== undefined) console.warn(animator.warning)
-  const incremental = await incrementalBuild(root, description, clientEnvironment)
-  const gates = narrowGates(buildGates(root, scope, compiler, environment, serial, animator.build), incremental.selection)
+  // Release all planning state before any child compiler or bundler starts.
+  async function plan() {
+    using api = new API({ cwd: root })
+    const incremental = await incrementalBuild(root, description, clientEnvironment, api)
+    const graph = buildGates(root, scope, compiler, environment, serial, animator.build, process.platform, api)
+    return { gates: narrowGates(graph, incremental.selection), checkpoint: incremental.record }
+  }
+  const { gates, checkpoint } = await plan()
   const exitCode = await runAggregate(name, gates, workers(gates))
   if (exitCode !== 0) return exitCode
   if (stageDshDocs) {
@@ -314,7 +323,7 @@ async function main(): Promise<number> {
     console.log(`build: staged published docs into apps/cli/docs in ${((performance.now() - started) / 1000).toFixed(1)}s`)
   }
   const record = writeClientBuildRecord(root, clientEnvironment)
-  incremental.record()
+  checkpoint()
   console.log(
     `build: recorded ${String(record.artifacts.fileCount)} client artifact(s) with ${String(Object.keys(record.environment).length)} public value(s)`,
   )
