@@ -47,17 +47,20 @@ function scriptImpact(root, edits, tests, workspace, inventory) {
     for (const file of inventory) inputs.add(file)
   }
   if (tests.length) {
-    for (const file of paths(root, ['apps/web/tests/**/*.ts', 'apps/web/tests/**/*.tsx'])) inputs.add(file)
+    // Specs can export fixtures through intermediate test helpers.
+    const helpers = unitTestGlobs.map(glob => glob.replace(/\.spec\./, '.'))
+    for (const file of paths(root, helpers)) inputs.add(file)
   }
   for (const file of inputs) {
     const source = readFileSync(join(root, file), 'utf8')
-    if (!file.startsWith('scripts/') && !source.includes('scripts/')) {
-      if (!tests.length) continue
-      if (!file.startsWith('apps/web/tests/') && !/web\/tests\/|\.(e2e|snapshot)\.ts/.test(source)) continue
-    }
+    if (!tests.length && !file.startsWith('scripts/') && !source.includes('scripts/')) continue
     for (const [, imported, ref] of source.matchAll(/(?:(\bimport|\bfrom|\brequire)\s*\(?\s*)?['"`]([@.\w/-]+)['"`]/g)) {
-      const path = ref.startsWith('.') ? posix.join(posix.dirname(file), ref) : ref
-      if ((path.startsWith('scripts/') && !path.endsWith('.spec.ts')) || (tests.length && path.includes('/tests/'))) {
+      let path = ref.startsWith('.') ? posix.join(posix.dirname(file), ref) : ref
+      if (ref.startsWith('.') && !inputs.has(path)) {
+        const base = path.replace(/\.jsx?$/, '')
+        path = [base + '.ts', base + '.tsx', base + '/index.ts', base + '/index.tsx'].find(input => inputs.has(input)) ?? path
+      }
+      if (path.startsWith('scripts/') || (tests.length && path.includes('/tests/'))) {
         if (!reverse.has(path)) reverse.set(path, new Set())
         reverse.get(path).add(file)
       } else if (imported && workspace) {
@@ -106,7 +109,7 @@ export async function unitImpact(root, changedPaths, platform = process.platform
       continue
     }
     if (specs.has(file)) {
-      if (!excluded.has(file)) selected.add(file)
+      tests.push(file)
       continue
     }
     if (file.startsWith('apps/web/tests/') || /\/tests\/.*\.(e2e|snapshot)\.ts$/.test(file)) tests.push(file)
@@ -115,7 +118,6 @@ export async function unitImpact(root, changedPaths, platform = process.platform
     else if (!/^[^/]+\.md$/.test(file)) return all('Shared or unrecognized unit input: ' + file)
   }
   const reasons = []
-  if (selected.size) reasons.push(selected.size + ' changed unit files')
   if (changed.length || scripts.length || tests.length) {
     const workspace = changed.length ? await workspaceImpact(root, changed) : undefined
     if (workspace === null) return all('Removed or unrecognized workspace owner')

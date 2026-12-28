@@ -93,3 +93,15 @@ test('browser fixtures only select units that reference them', async t => {
   assert.deepEqual((await unitImpact(root, [browser])).files, [])
   assert.deepEqual((await unitImpact(root, [data])).files, [unit])
 })
+
+test('follows shared spec fixtures through helpers, cycles and other specs', async t => {
+  const { root, write } = fixture(t)
+  const dir = 'packages/core/other/tests/'
+  const status = write(dir + 'status.spec.ts', "import './plugin.spec.ts'")
+  const provider = write(dir + 'provider.spec.ts', "import { fixture } from './status.spec.ts'")
+  write(dir + 'fixtures.ts', "export * from './provider.spec.js'")
+  const plugin = write(dir + 'plugin.spec.ts', "import './fixtures'")
+  const script = write('scripts/consumer.spec.ts', "import '../packages/core/other/tests/plugin.spec.ts'")
+  const follow = write('scripts/follow.spec.ts', "import './consumer.spec.ts'")
+  assert.deepEqual((await unitImpact(root, [status])).files, [status, provider, plugin, script, follow].sort())
+})
