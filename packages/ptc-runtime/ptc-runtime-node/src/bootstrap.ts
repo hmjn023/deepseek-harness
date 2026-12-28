@@ -11,7 +11,7 @@ import { jsonStringBytesUpTo, jsonValueBytesUpTo, truncateJsonStringBytes } from
 import { decodePtcJsonWire, encodePtcJsonWire, snapshotPtcJsonValue, type PtcImageWire } from './json-wire.ts'
 
 const CapturedError = Error
-const { isError } = CapturedError
+const isError = CapturedError.isError.bind(CapturedError)
 const { isProxy } = types
 const {
   create: capturedObjectCreate,

@@ -481,7 +481,7 @@ it('reports bootstrap rebuilds without remounting the settings page or navigatin
     await failure.getByText(/replacing bootstrap module .* requires a page reload/).waitFor({ state: 'attached' })
     await failure.locator('button[aria-busy="false"]').waitFor()
     await compareOrRefreshGolden(join(EXPECTED, 'bootstrap-rebuild.expected.md'), await captureStableAria(page, '[data-client-sync-failure]', scaffold.workspaceCwd), webSnapshotMode())
-    expect(await originalInput!.evaluate(input => input.isConnected)).toBe(true)
+    expect(await originalInput.evaluate(input => input.isConnected)).toBe(true)
     expect(await draft.inputValue()).toBe('unfinished-draft')
     expect(scaffold.ctx.loader.ctx.fiber.uid).toBe(host)
     expect(navigations).toBe(0)

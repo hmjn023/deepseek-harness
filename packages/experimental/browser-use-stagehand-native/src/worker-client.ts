@@ -32,7 +32,7 @@ export async function openBrowserWorker(
   let termination: Promise<number> | undefined
   const terminate = () => termination ??= worker.terminate()
   const lifetime = new AbortController()
-  worker.once('error', (error) => { lifetime.abort(new StagehandError(error.message, 'STAGEHAND_WORKER_FAILED', { cause: error })) })
+  worker.once('error', (error: Error) => { lifetime.abort(new StagehandError(error.message, 'STAGEHAND_WORKER_FAILED', { cause: error })) })
   worker.once('exit', (code) => { lifetime.abort(new StagehandError(`Stagehand browser Worker exited (${code})`, 'STAGEHAND_WORKER_FAILED')) })
   let closing: Promise<void> | undefined
   const close = () => closing ??= (async () => {

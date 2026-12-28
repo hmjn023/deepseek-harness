@@ -52,7 +52,7 @@ export async function parseIndexInWorker(body: Uint8Array, url: string, signal: 
     worker.once('message', (value: unknown) => {
       settle(() => { if (isResult(value)) resolve(value); else reject(new Error('index parser reported an unexpected value')) })
     })
-    worker.once('error', (error) => { settle(() => { reject(error) }) })
+    worker.once('error', (error: Error) => { settle(() => { reject(error) }) })
     worker.once('exit', (code) => { settle(() => { reject(new Error(`index parser exited before reporting a result (code ${String(code)})`)) }) })
   })
 }

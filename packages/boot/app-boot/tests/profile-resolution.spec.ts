@@ -647,9 +647,10 @@ describe('runtime resolution', { concurrent: false }, () => {
     registrations.push(registration)
     const parent = pathToFileURL(join(f.profile.dir, 'entry.mjs')).href
     await expect(importFrom('#library', parent)).resolves.toMatchObject({ marker: 1 })
+    const message: unknown = expect.stringContaining(fileURLToPath(parent))
     await expect(importFrom('#missing', parent)).rejects.toMatchObject({
       code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
-      message: expect.stringContaining(fileURLToPath(parent)) as unknown as string,
+      message,
     })
   })
 

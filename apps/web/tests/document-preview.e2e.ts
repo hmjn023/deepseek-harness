@@ -526,9 +526,9 @@ it.skipIf(MODE === 'record').each([1, 2])('keeps frozen headings without divider
     }
     await layout.evaluate(node => node.parentNode!.removeChild(node))
     await expectExcelLayout(excel)
-    expect(await canvas!.evaluate(node => node.isConnected)).toBe(true)
+    expect(await canvas.evaluate(node => node.isConnected)).toBe(true)
     expect(await excel.locator('.fortune-name-box').innerText()).toBe(selection)
-    await canvas!.dispose()
+    await canvas.dispose()
     expect(consoleErrors.pageErrors).toEqual([])
   } finally {
     try { await browser?.close() } finally { await scaffold.close() }
@@ -1684,10 +1684,10 @@ else process.exit(1);
 
     const rendered = await heading.elementHandle()
     await preview.locator('[data-textpreview-tool="reload"]').click()
-    await expect.poll(() => rendered!.evaluate(node => node.isConnected)).toBe(false)
+    await expect.poll(() => rendered.evaluate(node => node.isConnected)).toBe(false)
     await expect.poll(() => heading.textContent()).toBe('After  refresh')
     await expect.poll(() => body.evaluate((node, top) => Math.abs(node.scrollTop - top), original)).toBeLessThanOrEqual(1)
-    await rendered!.dispose()
+    await rendered.dispose()
     expect(tripwire.pageErrors).toEqual([])
   })
 
@@ -1772,8 +1772,8 @@ else process.exit(1);
 
     const pageThreeCanvas = await pdfCanvas(preview, 3).elementHandle()
     await writeFile(heteroPath, customPagesPdfFixture(heteroPages, 'Refreshed'))
-    await expect.poll(() => pageThreeCanvas!.evaluate(node => node.isConnected)).toBe(false)
-    await pageThreeCanvas!.dispose()
+    await expect.poll(() => pageThreeCanvas.evaluate(node => node.isConnected)).toBe(false)
+    await pageThreeCanvas.dispose()
     await pdfCanvas(preview, 3).waitFor({ state: 'visible', timeout: 30_000 })
     await expect.poll(() => scrollport.evaluate((node, expected) =>
       Math.max(Math.abs(node.scrollTop - expected.top), Math.abs(node.scrollLeft - expected.left)), target)).toBeLessThanOrEqual(2)

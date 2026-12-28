@@ -387,8 +387,7 @@ export class PreviewViewer {
   destroy(): void {
     this.cancelRestore()
     this.resize.disconnect()
-    // PDF.js accepts null for teardown even though its declaration requires a document.
-    ;(this.pdf.setDocument as (document: PDFDocumentProxy | null) => void)(null)
+    this.pdf.setDocument(null)
     this.lifetime.abort()
   }
 }
