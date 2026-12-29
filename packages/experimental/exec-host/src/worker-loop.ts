@@ -1,3 +1,4 @@
+/// <reference lib="esnext.error" />
 /**
  * Worker-thread half of daemon runs. Bundled into the standalone daemon artifact and launched directly from a worker
  * thread; evaluates each run's function source in a fresh `node:vm` context with sandbox-fenced `env.fs` and
@@ -8,7 +9,6 @@ import { constants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { types } from 'node:util'
 import * as vm from 'node:vm'
 import type { Script } from 'node:vm'
 import type { MessagePort } from 'node:worker_threads'
@@ -158,7 +158,7 @@ export function runWorker(port: MessagePort): WorkerErrorHandlers {
   // throw any value, including one whose fields are not strings or cannot be read, so describing never fails.
   const describe = (error: unknown): WorkerError => {
     try {
-      if (!types.isNativeError(error)) return { name: 'Error', message: String(error) }
+      if (!Error.isError(error)) return { name: 'Error', message: String(error) }
       const { name, message, code }: ThrownFields = error
       const failure = { name: String(name), message: String(message) }
       return typeof code === 'string' ? { ...failure, code } : failure

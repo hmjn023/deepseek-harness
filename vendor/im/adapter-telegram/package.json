@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "workspace:~",
-    "@fuman/node": "0.0.23",
+    "@fuman/node": "0.0.24",
     "@mtcute/core": "^0.32.7",
     "@mtcute/wasm": "^0.32.6"
   },

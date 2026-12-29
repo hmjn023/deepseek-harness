@@ -22,7 +22,7 @@ const createDirectoryRequestSchema = z.object({
 }).refine(
   request => request.name.trim() !== '' && request.name !== '.' && request.name !== '..'
     && !/[/\\]/.test(request.name),
-  { message: 'host.createDirectory requires a single non-blank path segment name' },
+  { error: 'host.createDirectory requires a single non-blank path segment name' },
 )
 
 declare module '@deepseek-ai/cordis' {

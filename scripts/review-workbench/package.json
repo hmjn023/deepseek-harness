@@ -12,12 +12,12 @@
     "test:browser": "node tests/browser.ts"
   },
   "dependencies": {
-    "diff": "^9.0.0",
-    "lucide-static": "0.577.0",
+    "diff": "^10.0.1",
+    "lucide-static": "1.96.0",
     "prettier": "^3.10.3",
     "typescript": "6.0.3",
-    "yaml": "2.9.0",
-    "zod": "4.6.6"
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "playwright": "1.61.1"

@@ -1,6 +1,7 @@
 /** Exercise the packaged SEA loader with Windows paths and an in-memory native addon cache. */
 
 import { readFileSync } from 'node:fs'
+import * as fileSystem from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, win32 } from 'node:path'
 import { Script } from 'node:vm'
@@ -27,7 +28,8 @@ const manifest = {
 function loadAddon(filename: string) {
   const files = new Map<string, Buffer>()
   const fs = {
-    promises: {},
+    ...fileSystem,
+    promises: { ...fileSystem.promises },
     realpath() {},
     realpathSync() {},
     mkdirSync() {},
@@ -40,6 +42,7 @@ function loadAddon(filename: string) {
   }
   const runtime = {
     platform: 'win32',
+    versions: process.versions,
     env: { PKG_NATIVE_CACHE_PATH: cacheRoot },
     argv: ['dsh.exe'],
     emit() {},
@@ -49,6 +52,7 @@ function loadAddon(filename: string) {
   const modules = { _extensions: {}, runMain() {} }
   bootstrap.runInNewContext({
     Buffer,
+    URL,
     process: runtime,
     require(name: string): unknown {
       switch (name.replace(/^node:/, '')) {

@@ -364,8 +364,8 @@ export class Http extends Service<Http.Intercept> {
    * @param data - request data already recognized as a FormData.
    * @returns the same body, or an equivalent one built by undici's class.
    */
-  private adoptFormData(data: FormData): FormData {
-    const Native = Http.undici?.FormData as (new () => FormData) | undefined
+  private adoptFormData(data: FormData): FormData | import('undici').FormData {
+    const Native = Http.undici?.FormData
     if (Native === undefined || data.constructor === Native) return data
     const form = new Native()
     data.forEach((value, name) => {

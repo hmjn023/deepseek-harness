@@ -198,7 +198,7 @@ function generateInWorker(request: WorkspaceWorkerRequest): Promise<GenerationOu
       }
     })
     worker.once('messageerror', (error) => { fail('received a worker response that could not be deserialized', error) })
-    worker.once('error', (error) => { fail(`crashed: ${error.message}`, error) })
+    worker.once('error', (error: Error) => { fail(`crashed: ${error.message}`, error) })
     worker.once('exit', (code) => { fail(`stopped: its worker exited with code ${String(code)} before reporting artifacts`) })
   })
 }

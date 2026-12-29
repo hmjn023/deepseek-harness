@@ -793,7 +793,7 @@ function runSourceUsesWorker(root: string, tasks: readonly SourceUsesTaskForWork
       void worker.terminate()
       resolveResults(results)
     })
-    worker.once('error', (error) => {
+    worker.once('error', (error: Error) => {
       if (settled) return
       settled = true
       rejectResults(error)

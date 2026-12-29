@@ -62,7 +62,7 @@ export const annotationSchema = z
   })
   .strict()
   .refine(annotation => annotation.control === undefined || annotation.target.kind !== 'report', {
-    message: 'Control requests address a task or tree',
+    error: 'Control requests address a task or tree',
   })
 
 const taskStateSchema = z
@@ -187,7 +187,7 @@ export const reportSchema = z
   .refine(
     report => report.ranges?.every(([start, end]) => start >= report.start && end <= report.end) ?? true,
     {
-      message: 'Work ranges must stay inside report coverage',
+      error: 'Work ranges must stay inside report coverage',
     },
   )
 /** Validate Timeline state sent to the client. */

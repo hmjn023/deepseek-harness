@@ -77,7 +77,7 @@ export type CheckpointIdentity = z.infer<typeof checkpointIdentity>
  */
 export const checkpointRecord = z.object({
   identity: checkpointIdentity,
-  rows: z.custom<Record<string, CheckpointRow>>(isCheckpointRows, { message: 'checkpoint rows must map keys to {ver, seq, val} rows' }),
+  rows: z.custom<Record<string, CheckpointRow>>(isCheckpointRows, { error: 'checkpoint rows must map keys to {ver, seq, val} rows' }),
 })
 
 /** One stored per-session checkpoint record, inferred from {@link checkpointRecord}. */

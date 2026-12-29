@@ -1,3 +1,4 @@
+/// <reference lib="esnext.error" />
 /**
  * Length-prefixed `node:v8` frames shared by the execution host service and its daemon, and the hash that names
  * a run's definition on both sides. A message whose encoding exceeds the frame limit travels as `part` frames that the
@@ -7,7 +8,6 @@
 
 import { createHash } from 'node:crypto'
 import type { Readable, Writable } from 'node:stream'
-import { types } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
 import { z } from 'zod'
 import { STREAM_CHUNK_BYTES, STREAM_WINDOW, StreamInbox, StreamSender, streamFault } from './byte-stream.ts'
@@ -293,7 +293,7 @@ export class RpcDisconnectedError extends Error {
  * @returns the value itself when it is a native error, otherwise an Error with its text.
  */
 export function asError(error: unknown): Error {
-  return types.isNativeError(error) ? error : new Error(String(error))
+  return Error.isError(error) ? error : new Error(String(error))
 }
 
 /** Fields of a thrown error as code can set them: any value, not only the strings its type declares. */

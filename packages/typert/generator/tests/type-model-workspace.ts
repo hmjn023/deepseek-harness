@@ -162,7 +162,7 @@ export function memoryFileSystem(real: FileSystem): Record<string, unknown> {
       path: NodeFileSystem.PathOrFileDescriptor,
       options?: BufferEncoding | { readonly encoding?: BufferEncoding | null; readonly flag?: string } | null,
     ): string | Buffer {
-      if (!isMemoryPath(path)) return real.readFileSync(path, options)
+      if (!isMemoryPath(path)) return real.readFileSync(path, typeof options === 'string' ? { encoding: options } : options ?? {})
       const content = files.get(key(path))
       if (content === undefined) throw fileSystemError(directories.has(key(path)) ? 'EISDIR' : 'ENOENT', 'open', path)
       const encoding = typeof options === 'string' ? options : options?.encoding

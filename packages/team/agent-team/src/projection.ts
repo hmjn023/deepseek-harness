@@ -22,7 +22,7 @@ const numericTaskIdPattern = /^task-(\d+)$/u
 const teamTaskIdSchema = z.string().min(1).refine((value) => {
   const match = numericTaskIdPattern.exec(value)
   return match === null || Number.isSafeInteger(Number(match[1]))
-}, { message: 'numeric task id suffix must be a safe integer' }).transform(value => brandString<TeamTaskId>(value))
+}, { error: 'numeric task id suffix must be a safe integer' }).transform(value => brandString<TeamTaskId>(value))
 const teamTaskSnapshotSchema = z.object({
   id: teamTaskIdSchema,
   revision: positiveSafeInteger,
@@ -34,7 +34,7 @@ const teamTaskSnapshotSchema = z.object({
   blockedBy: z.array(teamTaskIdSchema),
   writeScopes: z.array(z.string()),
 }).strict().refine(task => task.ownerName === undefined || task.ownerId !== undefined, {
-  message: 'task ownerName requires ownerId',
+  error: 'task ownerName requires ownerId',
 }) as z.ZodType<TeamTaskSnapshot>
 
 const teamEventSelectorSchema = z.object({

@@ -35,10 +35,15 @@ const chunkUrl = (fileName: string, rev = '0'): string => `plugins/${PACKAGE}/${
 /** Exports of the fixture entry. */
 interface FixtureEntry {
   value: unknown
-  loadA(): Promise<unknown>
-  loadB(): Promise<unknown>
-  loadC(): Promise<unknown>
+  loadA(): Promise<Record<string, unknown>>
+  loadB(): Promise<Record<string, unknown>>
+  loadC(): Promise<Record<string, unknown>>
   loadShared(): Promise<unknown>
+}
+
+// Compare every named export without comparing module namespace branding across VM contexts.
+async function namedExports(chunk: Promise<Record<string, unknown>>): Promise<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(await chunk))
 }
 
 function buildFixture(mode: 'chunk-deps' | 'provides', targetDir: string): void {
@@ -118,9 +123,9 @@ describe('package-local chunk dependency runtime', () => {
     const entry = await system.import(PACKAGE, '', {}) as FixtureEntry
     const loaded = entry.loadA()
     expect(fetched).toEqual([BATCH_URL, chunkUrl(LAZY.a.file), ...LAZY.a.hint.map(spec => chunkUrl(spec.slice(2)))])
-    await expect(loaded).resolves.toEqual(LAZY.a.exports)
-    await expect(entry.loadB()).resolves.toEqual(LAZY.b.exports)
-    await expect(entry.loadC()).resolves.toEqual(LAZY.c.exports)
+    expect(await namedExports(loaded)).toEqual(LAZY.a.exports)
+    expect(await namedExports(entry.loadB())).toEqual(LAZY.b.exports)
+    expect(await namedExports(entry.loadC())).toEqual(LAZY.c.exports)
     expect(fetched.slice(4)).toEqual([chunkUrl(LAZY.b.file), chunkUrl(LAZY.c.file)])
   })
 
@@ -129,7 +134,7 @@ describe('package-local chunk dependency runtime', () => {
     const entry = await system.import(PACKAGE, '', {}) as FixtureEntry
     const loaded = entry.loadA()
     expect(fetched).toEqual([BATCH_URL, chunkUrl('client.a.js')])
-    await expect(loaded).resolves.toEqual(LAZY.a.exports)
+    expect(await namedExports(loaded)).toEqual(LAZY.a.exports)
     expect(fetched).toEqual([BATCH_URL, chunkUrl('client.a.js'), chunkUrl('client.common.js'), chunkUrl('client.deep.js')])
   })
 
@@ -184,7 +189,7 @@ describe('package-local chunk dependency runtime', () => {
     system.invalidate(PACKAGE, 'next')
     const entry = await system.import(PACKAGE, '', {}) as FixtureEntry
     expect(entry.value).toEqual(['shared', 'cjs-entry'])
-    await expect(entry.loadC()).resolves.toEqual(LAZY.c.exports)
+    expect(await namedExports(entry.loadC())).toEqual(LAZY.c.exports)
     expect(fetched).toEqual([BATCH_URL, entryUrl('next'), chunkUrl('client.c.js', 'next'), chunkUrl('client.deep.js', 'next')])
   })
 })

@@ -101,10 +101,10 @@ const eventSchema = z.object({
   digest: z.string(), message: z.exactOptional(storedMessageKey), receivedAt: z.number(),
 })
 const messageSchema = z.object({
-  message: z.custom<ImMessage>(isStoredMessage, { message: 'stored message is not an IM message' }),
+  message: z.custom<ImMessage>(isStoredMessage, { error: 'stored message is not an IM message' }),
   dispatch: z.enum(['pending', 'done', 'none']),
   outcome: z.exactOptional(z.custom<ImOutcome>(isStoredOutcome, {
-    message: 'stored dispatch outcome is malformed',
+    error: 'stored dispatch outcome is malformed',
   })),
   storedAt: z.number(),
 })

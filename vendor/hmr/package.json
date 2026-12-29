@@ -45,15 +45,15 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@babel/code-frame": "^7.29.0",
-    "chokidar": "^4.0.3",
+    "@babel/code-frame": "^8.1.8",
+    "chokidar": "^6.0.1",
     "@deepseek-ai/cosmokit": "workspace:~",
     "picomatch": "^4.0.3",
     "@deepseek-ai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@types/babel__code-frame": "^7.27.0",
-    "@types/picomatch": "^3.0.2",
+    "@types/picomatch": "^4.0.3",
     "esbuild": "^0.28.1"
   }
 }

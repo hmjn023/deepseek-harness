@@ -68,6 +68,8 @@ type NodeFace = Partial<Omit<typeof import('node:url'), 'URL' | 'URLSearchParams
   & Record<'URL' | 'URLSearchParams', unknown>
 
 /** CommonJS default export: the members `require()` hands a caller of this module. */
-export default {
+const nodeModule = {
   fileURLToPath, pathToFileURL, resolve, URL: UrlClass, URLSearchParams: UrlSearchParamsClass,
-} satisfies NodeFace
+}
+
+export default nodeModule satisfies NodeFace

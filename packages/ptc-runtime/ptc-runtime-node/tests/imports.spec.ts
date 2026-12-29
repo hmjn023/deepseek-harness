@@ -620,7 +620,7 @@ it('rejects unsupported program format, closed VmModuleImportLoader lookups, and
   const imports = new VmModuleImportLoader(createContext({}))
   const loader = imports.forFile(join(tmpdir(), 'closed-entry.mjs'))
   imports.close()
-  await expect(loader('node:fs', {}, {})).rejects.toThrow('PTC evaluator is closed')
+  await expect(loader('node:fs', {}, {}, 'evaluation')).rejects.toThrow('PTC evaluator is closed')
   const r = await runner(() => ({ type: 'default' }))
   await expect(r.run('1', 'javascript' as PtcProgramFormat)).rejects.toThrow('unsupported program format')
   expect(await r.run('typeof process', 'scoped-repl', true)).toBe('undefined')

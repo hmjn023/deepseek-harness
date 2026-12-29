@@ -71,7 +71,7 @@ const configSchema = z.object({
   maxFrameBytes: positive.min(MIN_LIMIT_BYTES), maxMessageBytes: positive.min(MIN_LIMIT_BYTES),
   maxPending: positive, cancelGraceMs: positive, killGraceMs: positive, connectTimeoutMs: positive,
 }).strict().refine(({ maxFrameBytes, maxMessageBytes }) => maxFrameBytes <= maxMessageBytes, {
-  message: 'maxFrameBytes must not exceed maxMessageBytes', path: ['maxFrameBytes'],
+  error: 'maxFrameBytes must not exceed maxMessageBytes', path: ['maxFrameBytes'],
 })
 
 const versionSchema = z.object({ major: z.number().int().nonnegative(), minor: z.number().int().nonnegative() })

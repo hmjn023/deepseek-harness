@@ -7,7 +7,8 @@
 
 import { type Context, Service } from '@deepseek-ai/cordis'
 import { type Dict, remove, valueMap } from '@deepseek-ai/cosmokit'
-import { type ExtractParams, type Key, pathToRegexp } from 'path-to-regexp-typed'
+import { type Key, pathToRegexp } from 'path-to-regexp'
+import type { ExtractParams } from 'path-to-regexp-typed'
 import type { Bot } from './bot.ts'
 
 export type InternalRouteCallback<T = any> = (

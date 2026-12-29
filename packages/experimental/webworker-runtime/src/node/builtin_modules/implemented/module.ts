@@ -69,6 +69,8 @@ export const __esModule = true
 type NodeFace = Partial<Omit<typeof import('node:module'), 'createRequire'>> & Record<'createRequire', unknown>
 
 /** CommonJS default export: the members `require()` hands a caller of this module. */
-export default {
+const nodeModule = {
   createRequire, builtinModules, isBuiltin, register, syncBuiltinESMExports, stripTypeScriptTypes,
-} satisfies NodeFace
+}
+
+export default nodeModule satisfies NodeFace

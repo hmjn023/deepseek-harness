@@ -1,6 +1,7 @@
+/// <reference lib="esnext.error" />
 /** Scoped REPL evaluation for the child loop: context, dynamic imports, completion, and REPL-style asynchronous failures. */
 import { resolve } from 'node:path'
-import { inspect, types } from 'node:util'
+import { inspect } from 'node:util'
 import { constants, createContext, Script } from 'node:vm'
 import { VmModuleImportLoader } from '../imports/vm-modules.ts'
 import { populateContextGlobals } from '../node-api-policy.ts'
@@ -84,7 +85,7 @@ export function createScopedReplEvaluator(options: ScopedReplEvaluatorOptions): 
  */
 function describeThrown(error: unknown): string {
   try {
-    if (types.isNativeError(error)) {
+    if (Error.isError(error)) {
       // Programs can replace stack with any value; only a string stack is shown.
       const stack: unknown = error.stack
       return typeof stack === 'string' ? stack : `${error.name}: ${error.message}`

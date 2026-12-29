@@ -42,8 +42,8 @@
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-mcp-client": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
-    "@trycua/cua-driver": "0.28.0",
-    "zod": "4.6.6"
+    "@trycua/cua-driver": "0.87.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

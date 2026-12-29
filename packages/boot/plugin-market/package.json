@@ -65,10 +65,10 @@
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "execa": "^10.0.1",
-    "hosted-git-info": "^9.0.3",
+    "hosted-git-info": "^10.1.1",
     "minisearch": "^7.2.0",
     "semver": "^7.8.5",
-    "zod": "4.6.6"
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
@@ -102,7 +102,7 @@
     "@deepseek-ai/dsh-tool-testkit": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "@types/hosted-git-info": "^3.0.5",
+    "@types/hosted-git-info": "^10.1.0",
     "@types/semver": "^7.8.0",
     "@deepseek-ai/dsh-session-projection": "workspace:*",
     "@deepseek-ai/dsh-session-data-persisted": "workspace:*"

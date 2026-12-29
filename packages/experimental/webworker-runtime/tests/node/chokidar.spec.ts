@@ -23,15 +23,15 @@ interface ChokidarFixture {
 
 const CHOKIDAR_FIXTURES: readonly ChokidarFixture[] = [
   {
-    label: 'Chokidar 5 from credentials',
+    label: 'Chokidar 6 from credentials',
     consumerManifest: 'packages/credentials/credentials-local/package.json',
-    chokidarFiles: ['package.json', 'index.js', 'handler.js'],
+    chokidarFiles: ['package.json', 'index.js', 'backend.js', 'policy.js', 'reconcile.js', 'runtime.js', 'tree.js'],
     readdirpFiles: ['package.json', 'index.js'],
   },
   {
-    label: 'Chokidar 5 from skill-filesystem',
+    label: 'Chokidar 6 from skill-filesystem',
     consumerManifest: 'packages/skill/skill-filesystem/package.json',
-    chokidarFiles: ['package.json', 'index.js', 'handler.js'],
+    chokidarFiles: ['package.json', 'index.js', 'backend.js', 'policy.js', 'reconcile.js', 'runtime.js', 'tree.js'],
     readdirpFiles: ['package.json', 'index.js'],
   },
 ]
@@ -154,14 +154,16 @@ describe.each(CHOKIDAR_FIXTURES)('$label running unchanged', (fixture) => {
     const added = onceEvent<string>(watcher, 'add')
     vfs.writeFileSync(path, 'theme: dark\n')
     await expect(added).resolves.toBe(path)
+    // Let Chokidar finish installing the file watcher after the parent reports creation.
+    await delay(0)
 
     const removed = onceEvent<string>(watcher, 'unlink')
     vfs.rmSync(path)
     await expect(removed).resolves.toBe(path)
   })
 
-  it('discovers directory children through watchFile polling mode', async () => {
-    const watcher = watchPath(ROOT, { usePolling: true, interval: 5 })
+  it('discovers directory children through the polling backend', async () => {
+    const watcher = watchPath(ROOT, { backend: 'polling', pollingInterval: 5 })
     await onceEvent(watcher, 'ready')
     const path = `${ROOT}/standalone.md`
     const added = onceEvent<string>(watcher, 'add')

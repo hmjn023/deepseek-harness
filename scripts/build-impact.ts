@@ -1,12 +1,11 @@
 /** Workspace input and output ownership for the two tsdown passes. */
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import {
   isCallExpression, isIdentifier, isNonNullExpression, isParenthesizedExpression, isStringLiteralLikeNode, type Node,
 } from 'tsrs/ast'
 import type { API } from 'tsrs/sync'
-import type { UserConfigExport } from 'tsdown'
+import { inspectTsdownConfig } from './tsdown-selection.ts'
 import { packageNameOf } from './package-name.ts'
 import { planningSession } from './ts-project.ts'
 import { workspacePackageGlobs } from './workspace-package-globs.ts'
@@ -36,10 +35,7 @@ async function emits(root: string, dir: string, face: BuildFace): Promise<boolea
   if (dir === 'apps/desktop-host' && face === 'client') return false
   const path = join(root, dir, 'tsdown.config.ts')
   if (!existsSync(path)) return face === 'host'
-  const loaded = await import(pathToFileURL(path).href) as { default: UserConfigExport }
-  const config = await loaded.default
-  const value = typeof config === 'function' ? await config({ env: { DSH_BUILD_FACE: face } }, { ci: false }) : config
-  const configs = Array.isArray(value) ? value : [value]
+  const configs = await inspectTsdownConfig(path, { DSH_BUILD_FACE: face })
   // Empty arrays and omitted entries inherit the workspace default. An explicit
   // empty string is the skip marker used by packages/client/tsdown.client.ts.
   return configs.length === 0 ? face === 'host'
