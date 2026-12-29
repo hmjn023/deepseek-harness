@@ -34,7 +34,7 @@ vi.mock('chokidar', async (importOriginal) => {
 /** Every per-test tree root, removed once the booted watcher has been disposed. */
 const hmrRoots: string[] = []
 
-async function bootHmr(dir: string, root: string[] = [], usePolling?: boolean): Promise<Context> {
+async function bootHmr(dir: string, root: string[] = [], options: Pick<ChokidarOptions, 'backend' | 'usePolling'> = {}): Promise<Context> {
   const ctx = new Context()
   ctx.baseUrl = pathToFileURL(dir).href + '/'
   await ctx.plugin(Loader)
@@ -43,7 +43,7 @@ async function bootHmr(dir: string, root: string[] = [], usePolling?: boolean): 
     root,
     ignored: [],
     debounce: 0,
-    ...usePolling ? { backend: 'polling' } : {},
+    ...options,
   })
   return ctx
 }
@@ -81,6 +81,27 @@ async function eventually(test: () => boolean, message: string, budget: number):
 describe('HMR exact config paths', () => {
   afterEach(() => {
     for (const root of hmrRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+  })
+
+  it('preserves polling for profiles using the legacy usePolling option', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-hmr-polling-'))
+    hmrRoots.push(dir)
+    const filename = join(dir, 'config.yml')
+    writeFileSync(filename, 'initial')
+    vi.stubEnv('CHOKIDAR_USEPOLLING', undefined)
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    const previousFactory = configWatch.create
+    onTestFinished(() => { configWatch.create = previousFactory })
+    const backends: string[] = []
+    configWatch.create = (paths, options) => {
+      const watcher = new FSWatcher(options)
+      backends.push(watcher.options.backend)
+      return watcher.add(paths)
+    }
+    const ctx = await bootHmr(dir, ['.'], { usePolling: true })
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.hmr.watchConfig(filename, async () => {})
+    expect(backends).toEqual(['polling', 'polling'])
   })
 
   it.for([false, true])('excludes siblings while observing config replacement through an alias (missing parents: %s)', async (missingParents, test) => {
@@ -127,7 +148,7 @@ describe('HMR exact config paths', () => {
     writeFileSync(aliasFilename, 'export const generation = 0\n')
     // This acceptance owns alias-to-cache identity. Other cases below exercise
     // native events; polling keeps Windows fs.watch queue pressure out of it.
-    const ctx = await bootHmr(alias, [rootKind === 'relative' ? '.' : alias], true)
+    const ctx = await bootHmr(alias, [rootKind === 'relative' ? '.' : alias], { backend: 'polling' })
     const filename = join(realpathSync(target), 'module.ts')
     const expected = pathToFileURL(filename).href
     const cacheHas = vi.spyOn(ctx.loader.internal!.loadCache, 'has').mockReturnValue(false)
