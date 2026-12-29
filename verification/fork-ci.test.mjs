@@ -8,9 +8,17 @@ import { load } from 'js-yaml'
 
 const workflow = name => load(readFileSync('.github/workflows/' + name + '.yml', 'utf8'))
 
+test('real API tests run on demand and on code changes only', () => {
+  assert.deepEqual(workflow('e2e').on, {
+    workflow_dispatch: null,
+    push: { branches: ['main', 'master'] },
+    pull_request: null,
+  })
+})
+
 test('the PR runs the merge against its event base without credentials or a second full Linux run', () => {
   const ci = workflow('fork-pr')
-  assert.deepEqual(ci.on, { pull_request: null, workflow_dispatch: null, schedule: [{ cron: '27 17 * * *' }] })
+  assert.deepEqual(ci.on, { pull_request: null, workflow_dispatch: null })
   assert.equal(ci.env.PROFILE, "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}")
   assert.deepEqual(ci.permissions, { contents: 'read' })
   assert.equal(ci.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}")

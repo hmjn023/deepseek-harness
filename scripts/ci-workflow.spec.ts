@@ -2549,11 +2549,11 @@ describe('Plugin compatibility workflows', () => {
     expect(onlyStep(analysis, 'analyze')).toEqual({ uses: CHECK_ACTION, with: { 'command': 'community', 'node-version': NODE_VERSION } })
   })
 
-  it('publishes both reports and prunes previews with the check action after an analysis run completes', () => {
+  it('publishes reports after analysis and prunes previews only on manual runs', () => {
     const publisher = loadWorkflow('.github/workflows/plugin-compat-publish.yml')
     if (!isRecord(publisher.on)) throw new TypeError('plugin-compat-publish workflow must define events')
     expect(publisher.name).toBe('plugin-compat-publish')
-    expect(Object.keys(publisher.on)).toEqual(['workflow_run', 'schedule'])
+    expect(Object.keys(publisher.on)).toEqual(['workflow_run', 'workflow_dispatch'])
     expect(workflowEvent(publisher, 'workflow_run')).toEqual({ workflows: ['plugin-compat'], types: ['completed'] })
     // Each job declares its own permissions; contents: write creates the preview commits and refs.
     expect(publisher.permissions).toEqual({})
@@ -2610,9 +2610,9 @@ describe('Plugin compatibility workflows', () => {
       with: { 'command': 'publish-internal', 'node-version': NODE_VERSION, 'internal-result': '${{ needs.internal.result }}' },
     })
 
-    // The daily run only deletes expired preview refs, with the contents token alone.
+    // The manual run only deletes expired preview refs, with the contents token alone.
     const prune = workflowJob(publisher, 'prune-previews')
-    expect(prune).toMatchObject({ if: "github.event_name == 'schedule'", permissions: { contents: 'write' } })
+    expect(prune).toMatchObject({ if: "github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", permissions: { contents: 'write' } })
     expect(onlyStep(publisher, 'prune-previews')).toEqual({ uses: CHECK_ACTION, with: { 'command': 'prune', 'node-version': NODE_VERSION } })
   })
 })

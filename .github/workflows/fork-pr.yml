@@ -3,8 +3,6 @@ name: Fork PR
 on:
   pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: '27 17 * * *'
 
 permissions:
   contents: read
