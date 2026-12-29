@@ -6,7 +6,7 @@ From the repository root on Node 24, use `pnpm run verify:list` to inspect regis
 
 ## Run affected tests
 
-On this fork, [PR verification](../.github/workflows/fork-pr.yml) compares the proposed merge with the base commit from the PR event. Workflow edits select verification self-tests and unit tests that inspect GitHub Actions workflows. Only nonempty unit and Web selections start test jobs. The plan and test summaries are available as Actions artifacts for seven days.
+On this fork, [PR verification](../.github/workflows/fork-pr.yml) checks changed lines for whitespace errors, plans affected tests and runs verification or issue policy tests when selected. The plan is available for seven days. To run unit and Web tests and type checking, select **Actions → Fork PR → Run workflow** and choose the branch. Python changes also run the keyless SDK tests. Use **CI Python** for the runtime build and **Release (dsh)** or **Release (vendor)** for package checks.
 
 ```sh
 pnpm run verify:diff --list
@@ -15,9 +15,9 @@ pnpm run verify:diff HEAD~1 --lane web --list
 pnpm run verify:diff --path apps/web/tests/composer-shortcuts.e2e.ts --built
 ```
 
-Use `pnpm run verify:diff origin/master --profile pr --list` to preview the PR selection. For source edits, the PR keeps the changed packages’ unit tests and samples consumers up to 80 unit files and six Web files. The Web sample prioritizes startup and composer shortcuts when affected. Direct test edits and their dependencies can exceed these targets. The plan records deferred counts. Shared build configuration, lockfiles, Typert and removed sources keep the full affected selection. Root Git ignore rules and documentation translation records do not trigger product tests. Issue management changes run the policy tests.
+Use `pnpm run verify:diff origin/master --profile pr --list` to preview the PR selection. For source edits, the plan keeps the changed packages’ unit tests and samples consumers up to 80 unit files and six Web files. The Web sample prioritizes startup and composer shortcuts when affected. Direct test edits and their dependencies can exceed these targets. The plan records deferred counts. Shared build configuration, lockfiles, Typert and removed sources keep the full affected selection. Root Git ignore rules and documentation translation records do not trigger product tests. Issue management changes run the policy tests.
 
-Run `pnpm run verify:diff --profile full` to check the complete unit and Web inventories plus verification and issue policy tests. Manual and nightly Fork PR runs use this profile. The nightly run starts at 17:27 UTC. Web jobs check types after building. Unit-only changes run type checking in parallel without bundling.
+Run `pnpm run verify:diff --profile full` to check the complete unit and Web inventories plus verification and issue policy tests. Manual Fork PR runs use this profile. Web jobs check types after building. Unit-only changes run type checking in parallel without bundling.
 
 The default scope covers unit and Web tests affected by tracked and untracked changes since HEAD. Workflow edits also run `verify:self`. A positional Git ref changes the starting commit. Repeated `--path` arguments replace Git discovery. Preview the JSON plan with `--list` before running a broad change. Repeat `--lane` to restrict the selection. The extra lanes `expected`, `snapshot` and `e2e` each run in full when requested. Use `verify:changed` separately for registered suites and models.
 
