@@ -1,3 +1,4 @@
+import { nonGitWorkspace } from '../../../../scripts/non-git-workspace.ts'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -218,7 +219,8 @@ describe('FileSystemSkillProvider', () => {
     expect(skills.find(skill => skill.name === 'bundled-only')).toMatchObject({ source: 'bundled' })
     expect((await ctx.skills.get('bundled-only'))?.content).toBe('Use the skill.')
 
-    const noGit = await tempDir('skill-no-git')
+    const noGit = await nonGitWorkspace()
+    tempDirs.push(noGit)
     await writeSkill(join(noGit, '.dsh/skills'), 'fallback-root', 'Fallback root')
     expect((await ctx.skills.list({ cwd: noGit })).map(skill => skill.name)).toContain('fallback-root')
   })

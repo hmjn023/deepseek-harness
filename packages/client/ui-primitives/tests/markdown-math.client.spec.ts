@@ -1,7 +1,7 @@
 import type { Nodes } from 'mdast'
 import { describe, expect, it } from 'vitest'
 import type {} from '../src/client/markdown/math.ts'
-import { parseGfmWithMath } from '../src/client/markdown/parse.ts'
+import { parseGfm, parseGfmWithMath } from '../src/client/markdown/parse.ts'
 
 /** Every math node of the settled parse in document order, as `[type, value]`. */
 function formulas(source: string): [string, string][] {
@@ -474,15 +474,24 @@ describe('math among other Markdown', () => {
     expect(blocks('\uFEFF$$\r\nx\r\n$$ tail\r\n\r\n- a')).toEqual(['paragraph', 'list'])
   })
 
-  it('bounds parsing work for repeated unclosed openers', () => {
+  describe('bounds parsing work for repeated unclosed openers', () => {
     const openers = ['$x ', '$$x$$$ ', '$$$\n', '- $$\n  x\n\n', '> $$\n> x\n\n', 'text\n$$\nx\n\n', '\\(x ', '\\[\nx\n\n']
     openers.push('- a\n$$\nx\n\n', '- a\n\\[\nx\n\\[\n')
     openers.push('$\\frac{$ x ', '$$\\frac{$$ ', '$$\n\\frac{\n$$\n\n', '\\(\\frac{\\) ')
-    for (const opener of openers) {
-      const startedAt = performance.now()
-      expect(formulas(opener.repeat(6_400))).toEqual([])
-      expect(performance.now() - startedAt).toBeLessThan(3_000)
+    // Synchronous parsing shares a CPU with other workers. Measure only this thread's work.
+    function cpuMs(run: () => void): number {
+      const start = process.threadCpuUsage()
+      run()
+      const { user, system } = process.threadCpuUsage(start)
+      return (user + system) / 1_000
     }
-    // The bound is per opener; coverage instrumentation takes the whole loop past the default test timeout.
-  }, 30_000)
+    it.each(openers)('bounds extra math work for %j', (opener) => {
+      const source = opener.repeat(6_400)
+      // Large lists can take seconds even without math. Bound the additional cost of
+      // recognizing unmatched delimiters against the same input in the streaming grammar.
+      const baseline = cpuMs(() => { parseGfm(source) })
+      const elapsed = cpuMs(() => { expect(formulas(source)).toEqual([]) })
+      expect(elapsed - baseline, JSON.stringify(opener)).toBeLessThan(3_000)
+    }, 30_000)
+  })
 })

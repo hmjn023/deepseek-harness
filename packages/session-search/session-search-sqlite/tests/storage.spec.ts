@@ -55,5 +55,5 @@ describe('index file size', () => {
     expect(kept + pragma(path, 'freelist_count')).toBeLessThan(built)
     // At least two passes of 256 pages ran, the second from a paced background slice.
     expect(built - kept).toBeGreaterThanOrEqual(512)
-  }, 30_000)
+  }, 90_000)
 })

@@ -14,7 +14,7 @@ export async function apply(ctx) {
   ctx.effect(() => {
     const hooks = registerHooks({
       resolve(specifier, context, nextResolve) {
-        if (specifier !== 'chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js') return nextResolve(specifier, context)
+        if (specifier !== 'chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js') return nextResolve(specifier, context)
         replaced = true
         return { url: pathToFileURL(resolve('cli.js')).href, shortCircuit: true }
       },

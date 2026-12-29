@@ -465,7 +465,6 @@ describe('forgeSession watch', () => {
 
 describe('forgeSession polls after commands', () => {
   const UNSERVED = 'https://github.com/octo/demo/pull/5'
-  const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 
   it('announces a change of the shown change requests in the repository a push went to', async () => {
     const { ctx, session } = await open()
@@ -487,33 +486,39 @@ describe('forgeSession polls after commands', () => {
     const { ctx, provider, session } = await open()
     create(session, 'one', pullUrl(1))
     create(session, 'unserved', UNSERVED)
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
     ctx.forgeSession.watch(session, () => {})
-    await vi.waitFor(() => { expect(provider.fetches).toEqual([[1]]) })
-    await pause(5)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(provider.fetches).toEqual([[1]])
 
     shellTurn(session, [{ callId: 'merge', command: 'gh pr merge 1 --squash', output: '' }])
-    await vi.waitFor(() => { expect(provider.fetches).toEqual([[1], [1]]) })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(provider.fetches).toEqual([[1], [1]])
 
     // A turn without a tool result changed nothing on the code host.
-    await pause(5)
     session.append('turn/start', { turn: 90 })
     session.append('turn/end', { turn: 90, reason: { kind: 'completed' } })
-    await pause(20)
+    await vi.advanceTimersByTimeAsync(1)
     expect(provider.fetches).toEqual([[1], [1]])
   })
 
   it('polls nothing at the end of a turn when a poll started after its last tool result', async () => {
     const { ctx, provider, session } = await open()
     create(session, 'one', pullUrl(1))
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
     ctx.forgeSession.watch(session, () => {})
-    await vi.waitFor(() => { expect(provider.fetches).toEqual([[1]]) })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(provider.fetches).toEqual([[1]])
 
     const end = startShellTurn(session, [{ callId: 'merge', command: 'gh pr merge 1 --squash', output: '' }])
-    await pause(5)
+    await vi.advanceTimersByTimeAsync(1)
     ctx.forge.status.refresh(pull(1))
-    await vi.waitFor(() => { expect(provider.fetches).toEqual([[1], [1]]) })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(provider.fetches).toEqual([[1], [1]])
     end()
-    await pause(20)
+    await vi.advanceTimersByTimeAsync(1)
 
     expect(provider.fetches).toEqual([[1], [1]])
   })

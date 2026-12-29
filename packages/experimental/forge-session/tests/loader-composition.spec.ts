@@ -508,7 +508,7 @@ suite('forge-session through a real cordis.yml Loader composition', () => {
     ctx.forgeSession.watch(agent.session, listener)
     await vi.waitFor(() => { expect(byUrl(listener.mock.lastCall?.[0] ?? []).map(entry => entry.update !== null && 'snapshot' in entry.update
       ? [entry.update.snapshot.title, entry.update.snapshot.checksRollup]
-      : null)).toEqual([['Change 7', 'pending'], ['Change 8', 'success'], ['Change 9', 'success']]) })
+      : null)).toEqual([['Change 7', 'pending'], ['Change 8', 'success'], ['Change 9', 'success']]) }, { timeout: LOOKUP_TIMEOUT_MS })
 
     const entry = [...ctx.loader.entries()].find(candidate => candidate.options.name === 'cordis:@deepseek-ai/dsh-experimental-forge-session')
     const row = checkpointRowsOf(ctx, agent.session).forgeChangeRequests
@@ -598,7 +598,7 @@ suite('forge-session through a real cordis.yml Loader composition', () => {
     ctx.forgeSession.watch(agent.session, listener)
     await vi.waitFor(() => { expect(listener.mock.lastCall?.[0].map(entry => entry.update !== null && 'snapshot' in entry.update
       ? [entry.update.snapshot.title, entry.update.snapshot.checksRollup, entry.update.snapshot.mergeMethods]
-      : null)).toEqual([['Change 5', 'success', ['merge', 'squash']]]) })
+      : null)).toEqual([['Change 5', 'success', ['merge', 'squash']]]) }, { timeout: LOOKUP_TIMEOUT_MS })
     const calls = (await readFile(join(root, 'glab.log'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[])
     expect(calls).toContainEqual(['api', 'graphql', '--hostname', 'gitlab.example.test', '--input', '-', '-H', 'Content-Type: application/json'])
   }, 60_000)

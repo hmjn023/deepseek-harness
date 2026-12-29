@@ -1564,6 +1564,10 @@ describe('headless recorded-session snapshots', () => {
               } }) + '\n', { mode: 0o600 })
             }
             await seedWorkspace(scenario, cwd)
+            // Keep instruction paths relative to the recorded checkout even if tmpdir has a .git ancestor.
+            if (scenario.name === 'host-named-context' || scenario.name === 'ptc-workspace-context-scoped') {
+              await mkdir(join(cwd, '.git'), { recursive: true })
+            }
             initialWorkspace = await captureWorkspaceSnapshot(cwd, {
               ignoredRootEntries: ignoredWorkspaceEntries,
             })

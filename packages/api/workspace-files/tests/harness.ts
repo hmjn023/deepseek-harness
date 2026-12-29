@@ -10,6 +10,7 @@
  */
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { nonGitWorkspace } from '../../../../scripts/non-git-workspace.ts'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
@@ -46,10 +47,11 @@ export interface Harness {
  * Create the workspace, its outside sibling, and a context with the local
  * backend rooted at the workspace.
  * @param prefix - temp directory prefix naming the suite.
+ * @param options - isolate repository detection from ancestor Git checkouts.
  * @returns the harness; dispose it in `afterEach`.
  */
-export async function openWorkspace(prefix: string): Promise<Harness> {
-  const root = await mkdtemp(join(tmpdir(), prefix))
+export async function openWorkspace(prefix: string, options?: { outsideGit: boolean }): Promise<Harness> {
+  const root = options?.outsideGit ? await nonGitWorkspace(prefix) : await mkdtemp(join(tmpdir(), prefix))
   const workspace = join(root, 'workspace')
   const outside = join(root, 'outside')
   await mkdir(workspace, { recursive: true })

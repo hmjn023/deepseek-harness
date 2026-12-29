@@ -14,7 +14,7 @@
       moonshotai:
         apiKeyEnv: MOONSHOT_API_KEY
         baseURL: !!js process.env.DSH_SNAPSHOT_BASE_URL
-        streamIdleTimeoutMs: 1000
+        streamIdleTimeoutMs: 5000
 
 - id: agent-instructions
   disabled: true

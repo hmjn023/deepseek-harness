@@ -82,7 +82,8 @@ describe('run policy resolution', () => {
       policy: { mode: 'workspace-write', workspaceRoot: root, additionalWritableRoots: [extra] },
       workspaceRoot: root,
       additionalWritableRoots: [extra],
-      writableRoots: [root, extra, canonicalPath('/tmp'), canonicalPath(tmpdir())],
+      // On Linux the platform temp directory often resolves to /tmp itself.
+      writableRoots: [root, extra, ...new Set([canonicalPath('/tmp'), canonicalPath(tmpdir())])],
     })
   })
 

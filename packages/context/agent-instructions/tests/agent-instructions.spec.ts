@@ -1,3 +1,4 @@
+import { nonGitWorkspace } from '../../../../scripts/non-git-workspace.ts'
 import { FsError } from '@deepseek-ai/dsh-fs'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
@@ -745,7 +746,7 @@ describe('workspace context instruction discovery', () => {
   })
 
   it('uses the default harness home and cwd itself as root when no project marker exists', async () => {
-    const root = await tempRepo()
+    const root = await nonGitWorkspace()
     const emptyHome = await tempRepo()
     // Isolate the default-home fallback: blank DSH_HOME is treated as unset, and
     // the home dirs point at an empty dir so the default ~/.dsh holds no global

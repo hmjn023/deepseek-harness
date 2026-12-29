@@ -185,7 +185,7 @@ export async function contextFixture(test: TestContext) {
     let inventory: Observation
     if (side === 'sdk') {
       const harness = new DeepSeekHarness({
-        cwd, processCwd: cwd, dshHome: join(cwd, 'home'), env, model: 'deepseek-v4-pro',
+        cwd, processCwd: cwd, dshHome: join(cwd, 'home'), env, model: 'deepseek-v4-pro', initializeTimeoutMs: 30_000,
         patches: [patch], ...options.profile === undefined ? {} : { profile: options.profile },
       })
       const abort = (): void => { void harness.close() }

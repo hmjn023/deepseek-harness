@@ -12,7 +12,8 @@ function fixture(): { root: string; file: string; cache: string; signer: MacOSCa
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'mac-signature-cache-')))
   roots.push(root)
   const file = join(root, 'code')
-  writeFileSync(file, 'original', { mode: 0o755 })
+  writeFileSync(file, 'original')
+  chmodSync(file, 0o755)
   return { root, file, cache: join(root, 'cache'), signer: {
     policy: 'certificate+identifier+entitlements+tools',
     sign: vi.fn(async (path: string) => { writeFileSync(path, `${readFileSync(path, 'utf8')}:signed`) }),
@@ -72,7 +73,8 @@ it('rejects a concurrently changed target', async () => {
 it.skipIf(process.platform === 'win32')('allows competing writers to publish only complete entries', async () => {
   const { root, file, cache, signer } = fixture()
   const second = join(root, 'other')
-  writeFileSync(second, 'original', { mode: 0o755 })
+  writeFileSync(second, 'original')
+  chmodSync(second, 0o755)
   let ready!: () => void
   const both = new Promise<void>((resolve) => { ready = resolve })
   let count = 0
@@ -100,7 +102,8 @@ it.skipIf(process.platform === 'win32')('rejects links in the target and cache a
 it.skipIf(process.platform === 'win32')('publishes reusable entries across independent processes', async () => {
   const { root, file, cache } = fixture()
   const second = join(root, 'second')
-  writeFileSync(second, 'original', { mode: 0o755 })
+  writeFileSync(second, 'original')
+  chmodSync(second, 0o755)
   // Windows directory replacement uses different errors; this cache is owned by macOS packaging.
   const children: ReturnType<typeof fork>[] = []
   const exits: Promise<[number | null, NodeJS.Signals | null]>[] = []

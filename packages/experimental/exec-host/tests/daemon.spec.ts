@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { serialize } from 'node:v8'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { confinedWorkspace } from './fixtures/workspace.ts'
 import { daemonHome, serveConnection } from '../src/daemon.ts'
 import { SANDBOX_UNAVAILABLE } from '../src/errors.ts'
 import { EXEC_HOST_PROTOCOL_VERSION, RemoteRequestError, RpcPeer, type RpcHandler } from '../src/protocol.ts'
@@ -782,10 +783,11 @@ describe('execution host sandbox', () => {
   })
 
   it.skipIf(!bwrapUsable)('runs a confined command wrapped, reporting its denial and its enforcement', async () => {
-    directory = await mkdtemp(join(tmpdir(), 'dsh-exec-host-sandbox-'))
+    const { workspaceRoot, allowed, denied } = await confinedWorkspace()
     // `writableRoots` grants `/tmp` by name and the platform temp dir from `os.tmpdir()`; a runner whose `TMPDIR` points
     // elsewhere still grants `/tmp`, so the area the guard must allow is named here rather than inferred.
     const outside = await mkdtemp(join('/tmp', 'dsh-exec-host-outside-'))
+    onTestFinished(() => rm(outside, { recursive: true, force: true }))
     const opened = connection(undefined, bounds, { sandbox: confining })
     await opened.peer.request('auth', authRequest(opened.limits))
     const { peer } = opened
@@ -805,12 +807,9 @@ describe('execution host sandbox', () => {
         guarded,
       }
     }
-    const allowed = join(directory, 'inside.txt')
-    // The workspace's parent exists inside the profile and stays read-only, so writing there is a policy denial.
-    const readOnly = join(directory, '..', 'dsh-exec-host-denied.txt')
     await expect(peer.request('run', {
-      run: 7, ...shipped(source.toString(), []), args: { denied: readOnly, allowed, temp: join(outside, 'outside.txt') },
-      sandbox: { mode: 'workspace-write', workspaceRoot: directory },
+      run: 7, ...shipped(source.toString(), []), args: { denied, allowed, temp: join(outside, 'outside.txt') },
+      sandbox: { mode: 'workspace-write', workspaceRoot },
     })).resolves.toEqual({
       policy: 'workspace-write full',
       allowed: '0 false full',
@@ -818,7 +817,6 @@ describe('execution host sandbox', () => {
       guarded: 'allowed',
     })
     expect(await readFile(allowed, 'utf8')).toBe('confined\n')
-    await rm(outside, { recursive: true, force: true })
   })
 
   it.skipIf(bwrapUsable)('never runs a confined command unconfined when the runner cannot start', async () => {

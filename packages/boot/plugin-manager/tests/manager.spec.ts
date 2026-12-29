@@ -309,6 +309,13 @@ it('disposal waits for an active GitHub check to stop', async () => {
   expect(pnpm).not.toHaveBeenCalled()
 })
 
+function isolatePnpmStore(dir: string) {
+  const workspace = join(dir, 'pnpm-workspace.yaml')
+  const policy = parseDocument(readFileSync(workspace, 'utf8'))
+  policy.set('storeDir', join(dir, 'store'))
+  writeFileSync(workspace, String(policy))
+}
+
 it.each(['github:acme/connected', 'https://github.com/acme/connected.git', 'git+ssh://git@github.com/acme/connected.git'])(
   'installs %s through real Git and pnpm with private repository SSH fallback', async (spec) => {
     const pnpm = fileURLToPath(new URL('../../../../apps/desktop/node_modules/pnpm/bin/pnpm.mjs', import.meta.url))
@@ -357,7 +364,8 @@ it.each(['github:acme/connected', 'https://github.com/acme/connected.git', 'git+
     const manifest = readProfileManifest('test', dir)
     delete manifest.dependencies
     writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
-    writeFileSync(join(dir, '.npmrc'), `store-dir=${join(dir, 'store').replaceAll('\\', '/')}\nhttps-proxy=${proxyUrl}\nproxy=${proxyUrl}\nnoproxy=\n`)
+    isolatePnpmStore(dir)
+    writeFileSync(join(dir, '.npmrc'), `https-proxy=${proxyUrl}\nproxy=${proxyUrl}\nnoproxy=\n`)
     const result = await manager.installBundle(spec, { enabled: false })
     expect(result.error).toBeUndefined()
     expect(result).toMatchObject({ changed: true, bundle: name, packageResult: { exitCode: 0 } })
@@ -1572,6 +1580,7 @@ it('installs and removes with the bundled pnpm when PATH contains no pnpm', asyn
   const manifest = readProfileManifest('test', dir)
   delete manifest.dependencies
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
+  isolatePnpmStore(dir)
   const installed = await manager.installBundle(target)
   expect(installed.error).toBeUndefined()
   expect(installed.packageResult?.exitCode).toBe(0)

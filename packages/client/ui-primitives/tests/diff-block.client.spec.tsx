@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { DEFAULT_DIFF_MAX_LINES, DiffBlock as LocalizedDiffBlock, type DiffHunk } from '../src/client/index.ts'
@@ -11,9 +11,8 @@ function DiffBlock(props: Omit<ComponentProps<typeof LocalizedDiffBlock>, 'label
   return <LocalizedDiffBlock {...props} labels={diffBlockLabels} />
 }
 
-afterEach(cleanup)
-
-beforeEach(() => {
+afterEach(() => {
+  cleanup()
   vi.useRealTimers()
 })
 
@@ -94,6 +93,7 @@ describe('DiffBlock structure', () => {
 
 describe('DiffBlock local changes', () => {
   it.each([128, 129])('renders and copies %i replacements with bounded comparison', async (count) => {
+    vi.useFakeTimers()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const oldLines = ['shared context', ...Array.from({ length: count }, (_, i) => `old ${i}`)]
@@ -122,6 +122,7 @@ describe('DiffBlock local changes', () => {
   })
 
   it('copies shared context once and counts only a changed line', async () => {
+    vi.useFakeTimers()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const diffs = [{ path: 'settings.ts', oldText: 'start\nmode = 1\nend', newText: 'start\nmode = 2\nend' }]
