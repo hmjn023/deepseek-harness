@@ -1,6 +1,6 @@
 /** Explicit OTLP JSON transport for feedback-authorized Session logs. */
-import { type OTLPExporterNodeConfigBase, createOtlpHttpExportDelegate, createOtlpHttpExporterMetrics, getSharedConfigurationFromEnvironment, httpAgentFactoryFromOptions } from '@opentelemetry/otlp-exporter-base/node-http'
-import { type ExporterMetrics, getSharedConfigurationDefaults, mergeOtlpSharedConfigurationWithDefaults, OTLPExporterBase } from '@opentelemetry/otlp-exporter-base'
+import { createOtlpHttpExportDelegate, createOtlpHttpExporterMetrics, getSharedConfigurationFromEnvironment, httpAgentFactoryFromOptions } from '@opentelemetry/otlp-exporter-base/node-http'
+import { type ExporterMetrics, getSharedConfigurationDefaults, mergeOtlpSharedConfigurationWithDefaults, OTLPExporterBase, type OTLPExporterNodeConfigBase } from '@opentelemetry/otlp-exporter-base'
 import { JsonLogsSerializer, LogsExporterMetricsHelper } from '@opentelemetry/otlp-transformer'
 import type { LogRecordExporter, ReadableLogRecord } from '@opentelemetry/sdk-logs'
 
@@ -55,8 +55,7 @@ export function logTransportOptions(
     }),
     // An agent factory owns the returned agent, including its keepAlive setting.
     agentFactory: typeof options.httpAgentOptions === 'function' ? options.httpAgentOptions
-      // The SDK otherwise inherits process-wide proxy credentials for direct feedback.
-      : httpAgentFactoryFromOptions({ keepAlive: options.keepAlive ?? true, proxyEnv: {}, ...options.httpAgentOptions }),
+      : httpAgentFactoryFromOptions({ keepAlive: options.keepAlive ?? true, ...options.httpAgentOptions }),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
   }
 }
