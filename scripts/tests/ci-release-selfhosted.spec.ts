@@ -103,19 +103,16 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
     const release = workflow(file)
     it('preserves the logical jobs, rehearsal events and read-only permission', () => {
       expect(Object.keys(release.jobs)).toEqual(jobIds)
-      const paths = file === 'release.yml'
-        ? ['.github/workflows/release.yml', '**/package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'scripts/*release*', 'scripts/*pack*']
-        : ['.github/workflows/release-vendor.yml', 'vendor/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'scripts/*release*']
-      expect(release.on).toEqual({ pull_request: { paths }, push: { branches: ['master'] }, workflow_dispatch: null })
+      expect(release.on).toEqual({ push: { branches: ['master'] }, workflow_dispatch: null })
       expect(release.permissions).toEqual({ contents: 'read' })
     })
     for (const jobId of jobIds) {
       describe(jobId, () => {
         const job = release.jobs[jobId]!
         const fallback = (context: Record<string, string | boolean>): string =>
-          jobId === 'pack' && evaluate("github.event_name != 'pull_request'", context) === true ? largeHosted : hosted
-        it('routes trusted PRs and master pushes onto the existing Linux pool', () => {
-          expect(evaluate(job['runs-on'], trustedPr)).toEqual(selfhosted)
+          jobId === 'pack' && evaluate("github.event_name != 'workflow_dispatch'", context) === true ? largeHosted : hosted
+        it('reserves the existing Linux pool for trusted master pushes', () => {
+          expect(evaluate(job['runs-on'], trustedPr)).toEqual(fallback(trustedPr))
           expect(evaluate(job['runs-on'], trustedPush)).toEqual(selfhosted)
           expect(evaluate(job['runs-on'], { ...trustedPush, 'vars.DSH_CI_FAILOVER_LINUX': '' })).toBe(fallback(trustedPush))
         })
@@ -170,8 +167,8 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
             expect(job.steps[0]?.with?.['fetch-depth']).toBe(0)
             expect(commands).toContain('pnpm run release:verify --family ' + family)
             expect(commands).toContain(family === 'dsh'
-              ? "${{ github.event_name == 'pull_request' && 'pnpm run build:artifacts --profile official --stage-dsh-docs' || 'pnpm run build:official' }}"
-              : "${{ github.event_name == 'pull_request' && 'pnpm exec tsx scripts/compile-referenced-projects.ts host-libraries' || 'pnpm run build:lib:host' }}")
+              ? "${{ github.event_name == 'workflow_dispatch' && 'pnpm run build:artifacts --profile official --stage-dsh-docs' || 'pnpm run build:official' }}"
+              : "${{ github.event_name == 'workflow_dispatch' && 'pnpm exec tsx scripts/compile-referenced-projects.ts host-libraries' || 'pnpm run build:lib:host' }}")
             expect(commands).toContain('pnpm run release:pack --family ' + family + ' --out ' + output + ' --concurrency 8')
             expect(commands).toContain('pnpm run release:verify-packed-install --family ' + family + ' --from ' + output
               + (family === 'dsh' ? ' --from dist/npm-vendor --from dist/npm-landlock' : ''))

@@ -44,6 +44,7 @@ function evaluateCondition(expression: string, cancelled: boolean, results: stri
     always: () => true,
     contains: (values: string[], value: string) => values.includes(value),
     results,
+    needs: { 'python-sdk': { result: results[0] }, 'python-runtime': { result: results[1] } },
     github: { event_name: event, ref },
   }, { timeout: 1000 }) as boolean
 }
@@ -56,6 +57,7 @@ describe('master-only platform scheduling', () => {
       const aggregate = workflow(file).jobs[job]!
       const results = aggregate.needs!.map(() => 'success')
       results[0] = result
+      if (file === 'ci-python.yml') results[1] = 'skipped'
       const condition = aggregate.if as string
       // A status function prevents Actions from implicitly gating on success().
       expect(condition).toContain('!cancelled()')
@@ -69,6 +71,16 @@ describe('master-only platform scheduling', () => {
     },
   )
 
+  it.each(['success', 'failure', 'skipped', 'cancelled'])('checks a Python runtime result of %s against the event', (result) => {
+    const verdict = workflow('ci-python.yml').jobs['python-checks-passed']!
+    const failure = verdict.steps!.find(step => step.name === 'Fail if any needed job did not succeed')!.if!
+    expect(evaluateCondition(failure, false, ['success', result])).toBe(result !== 'skipped')
+    for (const event of ['workflow_dispatch', 'push']) {
+      expect(evaluateCondition(failure, false, ['success', result], event, 'refs/heads/master')).toBe(result !== 'success')
+      expect(evaluateCondition(failure, false, [result, 'success'], event, 'refs/heads/master')).toBe(result !== 'success')
+    }
+  })
+
   it('distinguishes the obsolete always verdict from the cancellable status guard', () => {
     expect(evaluateCondition("always() && github.event_name == 'pull_request'", true, ['success'])).toBe(true)
     expect(evaluateCondition(workflow('ci.yml').jobs['all-checks-passed']!.if as string, true, ['success'])).toBe(false)
@@ -76,9 +88,9 @@ describe('master-only platform scheduling', () => {
 
   it('keeps the required Python verdict on pull requests and master pushes in CI Python', () => {
     const pr = workflow('ci-python.yml')
-    expect(Object.keys(pr.on).sort()).toEqual(['pull_request', 'workflow_call'])
+    expect(Object.keys(pr.on).sort()).toEqual(['pull_request', 'workflow_call', 'workflow_dispatch'])
     expect(pr.jobs['python-runtime']).toMatchObject({
-      if: "github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')",
+      if: "github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')",
       uses: runtimeBuilder,
       with: { ci: true },
     })
@@ -88,7 +100,7 @@ describe('master-only platform scheduling', () => {
       { github: { event_name: event, ref } },
       { timeout: 1000 },
     )
-    expect(selectTargets('pull_request')).toBe('node24-linux-x64')
+    expect(selectTargets('workflow_dispatch')).toBe('node24-linux-x64')
     expect(selectTargets('push', 'refs/heads/master')).toBe('node24-linux-x64,node24-linux-arm64')
     expect(pr.jobs.windows).toBeUndefined()
     expect(JSON.stringify(pr.jobs)).not.toMatch(/wine-windows-gates|check:windows-wine/)
@@ -96,9 +108,9 @@ describe('master-only platform scheduling', () => {
     expect(aggregate.needs).toContain('python-runtime')
     expect(aggregate.needs).not.toContain('windows')
     expect(aggregate.needs!.every(id => id in pr.jobs)).toBe(true)
-    expect(aggregate.if).toBe("${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}")
+    expect(aggregate.if).toBe("${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}")
     expect(aggregate.steps).toContainEqual(expect.objectContaining({
-      if: "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')",
+      if: "needs['python-sdk'].result != 'success' || needs['python-runtime'].result != (github.event_name == 'pull_request' && 'skipped' || 'success')",
     }))
     for (const file of ['ci.yml', 'ci-windows.yml']) {
       expect(workflow(file).jobs['python-runtime']).toBeUndefined()

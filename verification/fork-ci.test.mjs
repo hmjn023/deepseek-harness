@@ -8,11 +8,10 @@ import { load } from 'js-yaml'
 
 const workflow = name => load(readFileSync('.github/workflows/' + name + '.yml', 'utf8'))
 
-test('real API tests run on demand and on code changes only', () => {
+test('real API tests run only on manual requests and main or master pushes', () => {
   assert.deepEqual(workflow('e2e').on, {
     workflow_dispatch: null,
     push: { branches: ['main', 'master'] },
-    pull_request: null,
   })
 })
 
@@ -40,7 +39,8 @@ test('the PR runs the merge against its event base without credentials or a seco
   }
   const affected = ci.jobs.affected
   assert.equal(affected.steps.find(step => step.name === 'Run affected tests').env.TMPDIR, '${{ runner.temp }}')
-  assert.equal(affected.if, "needs.plan.outputs.lanes != '[]'")
+  assert.ok(ci.jobs.plan.steps.some(step => step.run === 'git diff --check "$BASE_SHA" HEAD'))
+  assert.equal(affected.if, "github.event_name == 'workflow_dispatch' && needs.plan.outputs.lanes != '[]'")
   assert.equal(affected.strategy['fail-fast'], false)
   const browsers = affected.steps.find(step => step.run?.includes('playwright install'))
   assert.equal(browsers.if, "matrix.lane == 'web'")

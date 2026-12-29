@@ -12,6 +12,7 @@ on:
       - 'apps/cli/**'
       - 'scripts/*python*'
       - '**/uv.lock'
+  workflow_dispatch:
   workflow_call:
     secrets:
       DEEPSEEK_API_KEY_EXTERNAL:
@@ -36,7 +37,7 @@ concurrency:
 
 jobs:
   python-sdk:
-    if: &validate github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     name: python 3.10 / keyless SDK
     steps:
@@ -61,10 +62,10 @@ jobs:
         run: uv run --python 3.10 --group test --project python/sdk pytest
 
   # The reusable builder owns each published executable, wheel, clean-install,
-  # keyless black-box, and trusted real-API path. Pull requests validate the
+  # keyless black-box, and trusted real-API path. Manual runs validate the
   # Linux x64 carrier. Master pushes also cover Linux ARM64.
   python-runtime:
-    if: *validate
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
     needs: python-sdk
     name: python runtime / release-shaped matrix
     uses: ./.github/workflows/build-exe-for-python-sdk.yml
@@ -87,12 +88,12 @@ jobs:
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
           || 'ubuntu-latest' }}
     needs: [python-sdk, python-runtime]
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}
     steps:
       - name: Fail if any needed job did not succeed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        if: needs['python-sdk'].result != 'success' || needs['python-runtime'].result != (github.event_name == 'pull_request' && 'skipped' || 'success')
         run: |
           echo "::error::Needed job results: ${{ join(needs.*.result, ', ') }}"
           exit 1
       - name: Python checks passed
-        run: echo "All needed jobs succeeded (${{ join(needs.*.result, ', ') }})"
+        run: echo "All required Python checks passed (${{ join(needs.*.result, ', ') }})"

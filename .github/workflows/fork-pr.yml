@@ -31,6 +31,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check changed lines for whitespace errors
+        if: github.event_name == 'pull_request'
+        run: git diff --check "$BASE_SHA" HEAD
       - uses: pnpm/action-setup@v5.0.0
       - uses: actions/setup-node@v7.0.0
         with:
@@ -56,7 +59,7 @@ jobs:
 
   affected:
     needs: plan
-    if: needs.plan.outputs.lanes != '[]'
+    if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.lanes != '[]'
     strategy:
       fail-fast: false
       matrix:
