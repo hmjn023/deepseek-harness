@@ -202,7 +202,6 @@ export default defineConfig({
     // Node stability; process-bound suites stay separate for inventory control.
     projects: [
       {
-        extends: false,
         plugins: testPlugins(),
         resolve: { alias: testingAliases },
         test: {
@@ -221,7 +220,6 @@ export default defineConfig({
         },
       },
       {
-        extends: false,
         plugins: testPlugins(),
         resolve: { alias: testingAliases },
         test: {

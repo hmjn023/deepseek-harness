@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
-import * as fc from 'fast-check'
+import fc from 'fast-check'
 import ts from 'typescript'
 import { expect, it, onTestFinished } from 'vitest'
 import { WorkspaceAnalyzer } from '../../src/compiler/analyzer.ts'

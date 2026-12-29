@@ -2,7 +2,6 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parse } from 'yaml'
 import { API } from 'tsrs/sync'
 import { build, type Plugin, type InlineConfig } from 'vite'
 import { frontendImages, frontendSourceRoot, imagesModule } from './inputs.ts'
@@ -30,16 +29,6 @@ export async function buildFrontend(output: string): Promise<void> {
 export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATTERN = LOCAL_FETCH_PATTERN;`],
     ['panels/timeline/EasterEgg.js', 'export const SHOULD_SHOW_EASTER_EGG = false;'],
   ])
-  // The npm snapshot ships Markdown inputs for Chromium's generated skill modules.
-  const skills = 'models/ai_assistance/skills'
-  for (const name of ['accessibility', 'network', 'performance', 'styling']) {
-    const source = await readFile(join(front, skills, `${name}.md`), 'utf8')
-    const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/u.exec(source)
-    if (!match) throw new Error(`Missing DevTools skill metadata for ${name}`)
-    const metadata = parse(match[1]!) as { name: string; description: string; 'allowed-tools': string[] }
-    const skill = { name: metadata.name, description: metadata.description, allowedTools: metadata['allowed-tools'], instructions: match[2] }
-    generated.set(`${skills}/${name}.skill.js`, `export const skill = ${JSON.stringify(skill)};`)
-  }
   using compiler = new API()
   const sourcePlugin = (): Plugin => ({
     name: 'dsh-devtools-source', enforce: 'pre',

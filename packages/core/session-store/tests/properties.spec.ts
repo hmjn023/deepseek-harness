@@ -11,7 +11,7 @@ import { fixtureSession } from './fixtures.ts'
  */
 
 import { describe, expect, it } from 'vitest'
-import * as fc from 'fast-check'
+import fc from 'fast-check'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage, type ToolCallId , createMessage, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -104,7 +104,7 @@ async function build(ctx: Context, events: Appendable[]): Promise<Session> {
 describe('Session properties', () => {
   it('deriveMessages is deterministic (same log → identical derivation)', async () => {
     const ctx = await memoryContext()
-    await fc.assert(fc.property(logArb, async (events) => {
+    await fc.assert(fc.asyncProperty(logArb, async (events) => {
       const a = (await build(ctx, events))
       expect(a.deriveMessages()).toEqual(a.deriveMessages())
     }))
@@ -112,7 +112,7 @@ describe('Session properties', () => {
 
   it('seq is strictly monotonic and zero-based contiguous', async () => {
     const ctx = await memoryContext()
-    await fc.assert(fc.property(logArb, async (events) => {
+    await fc.assert(fc.asyncProperty(logArb, async (events) => {
       const session = (await build(ctx, events))
       session.snapshotEvents().forEach((event, i) => { expect(event.seq).toBe(i) })
       expect(session.seq).toBe(events.length)
@@ -121,7 +121,7 @@ describe('Session properties', () => {
 
   it('replay-from-seed reproduces the derivation identically', async () => {
     const ctx = await memoryContext()
-    await fc.assert(fc.property(logArb, async (events) => {
+    await fc.assert(fc.asyncProperty(logArb, async (events) => {
       const original = (await build(ctx, events))
       const replayed = (await fixtureSession(ctx, brandString<SessionId>(`replay-${counter++}`), original.snapshotEvents()))
       expect(replayed.deriveMessages()).toEqual(original.deriveMessages())
@@ -133,7 +133,7 @@ describe('Session properties', () => {
 
   it('replaying a log that already ends in end-seed adds no further marker', async () => {
     const ctx = await memoryContext()
-    await fc.assert(fc.property(logArb, async (events) => {
+    await fc.assert(fc.asyncProperty(logArb, async (events) => {
       const original = (await build(ctx, events))
       const once = (await fixtureSession(ctx, brandString<SessionId>(`idem-a-${counter++}`), original.snapshotEvents()))
       const twice = (await fixtureSession(ctx, brandString<SessionId>(`idem-b-${counter++}`), once.snapshotEvents()))
@@ -144,12 +144,12 @@ describe('Session properties', () => {
 
   it('non-message events never affect derived history (any interleaving)', async () => {
     const ctx = await memoryContext()
-    await fc.assert(fc.property(
+    await fc.assert(fc.asyncProperty(
       fc.array(messageEventArb, { maxLength: 12 }),
       fc.array(nonMessageEventArb, { maxLength: 12 }),
       // An arbitrary merge of the two streams that PRESERVES each stream's
       // relative order (a random interleaving, not a fixed alternation).
-      fc.array(fc.boolean(), { minLength: 24, maxLength: 24 }),
+      fc.infiniteStream(fc.boolean()),
       async (messages, noise, pick) => {
         const clean = (await build(ctx, messages)).deriveMessages()
         const interleaved: Appendable[] = []
@@ -170,7 +170,7 @@ describe('Session properties', () => {
 
   it('every derived message has a known role and is frozen (append-only contract)', async () => {
     const ctx = await memoryContext()
-    await fc.assert(fc.property(logArb, async (events) => {
+    await fc.assert(fc.asyncProperty(logArb, async (events) => {
       const session = (await build(ctx, events))
       const messages = session.deriveMessages()
       const before = structuredClone(session.snapshotEvents())

@@ -20,9 +20,9 @@ it('installs workspace Git hooks without prefetching DevTools', () => {
 
 it('pins the npm source and uses workspace Vite without a webpack dependency', () => {
   const dependencies = manifest('../package.json').devDependencies
-  expect(dependencies?.['chrome-devtools-frontend']).toBe('1.0.1672388')
+  expect(dependencies?.['chrome-devtools-frontend']).toBe('1.0.1638082')
   expect(dependencies?.vite).toBeUndefined()
-  expect(manifest('../../../../package.json').devDependencies?.vite).toBe('8.4.6')
+  expect(manifest('../../../../package.json').devDependencies?.vite).toBe('8.2.2')
   expect(Object.keys(dependencies ?? {}).some(name => name.includes('webpack'))).toBe(false)
 })
 

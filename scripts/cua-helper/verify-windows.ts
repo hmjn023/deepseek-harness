@@ -1,6 +1,6 @@
 /** Check the selected Windows npm tarball against the release commit and its file manifests. */
 import { createHash } from 'node:crypto'
-import { listSync } from 'tar'
+import { list } from 'tar'
 import { z } from 'zod'
 
 const prefix = 'package/native/bin/win-x64/'
@@ -29,7 +29,7 @@ export function verifyWindowsHelperTarball(tarball: string, expected: { commit: 
   const files = new Map<string, string>()
   let contents: Buffer | undefined
   let appCastContents: Buffer | undefined
-  listSync({ file: tarball, strict: true, onEntry(entry) {
+  list({ file: tarball, strict: true, sync: true, onReadEntry(entry) {
     if (!entry.path.startsWith('package/') || entry.path.includes('\\') || entry.path.includes('//') || entry.path.split('/').some(part => part === '.' || part === '..')
       || (entry.type !== 'File' && entry.type !== 'Directory')) throw new Error(`Invalid Windows CUA package entry: ${entry.path}`)
     if (!entry.path.toLowerCase().startsWith('package/native/')) return
@@ -39,18 +39,22 @@ export function verifyWindowsHelperTarball(tarball: string, expected: { commit: 
     const name = entry.path.slice(prefix.length)
     if (name === manifestName) {
       if (contents) throw new Error('Duplicate Windows CUA manifest')
-      contents = Buffer.from(entry.bytes())
+      const chunks: Buffer[] = []
+      entry.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      entry.on('end', () => { contents = Buffer.concat(chunks) })
       return
     }
     if (files.has(name)) throw new Error(`Duplicate Windows CUA file: ${name}`)
     const hash = createHash('sha256')
-    if (name === appCastManifestName) {
-      appCastContents = Buffer.from(entry.bytes())
-      hash.update(appCastContents)
-    } else {
-      for (const chunk of entry.body) hash.update(chunk)
-    }
-    files.set(name, hash.digest('hex'))
+    const appCastChunks: Buffer[] | undefined = name === appCastManifestName ? [] : undefined
+    entry.on('data', (chunk: Buffer) => {
+      hash.update(chunk)
+      appCastChunks?.push(chunk)
+    })
+    entry.on('end', () => {
+      files.set(name, hash.digest('hex'))
+      if (appCastChunks) appCastContents = Buffer.concat(appCastChunks)
+    })
   } })
   if (!contents) throw new Error('Windows CUA manifest is missing')
   const receipt = manifest.parse(JSON.parse(contents.toString('utf8')))

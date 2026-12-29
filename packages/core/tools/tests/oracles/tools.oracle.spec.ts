@@ -6,7 +6,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
-import * as fc from 'fast-check'
+import fc from 'fast-check'
 import { expect, it } from 'vitest'
 import ToolRuntime, {
   defineTool, parameterSchemaSpecToJsonSchema, valueSchemaSpecToJsonSchema,

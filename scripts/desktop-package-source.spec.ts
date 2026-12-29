@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import * as yaml from 'js-yaml'
+import yaml from 'js-yaml'
 import { expect, it } from 'vitest'
 
 it.each(['macos', 'windows', 'linux'])('%s packaging accepts test branches but preserves production and tag restrictions', (platform) => {

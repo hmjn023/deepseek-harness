@@ -1,7 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
-import * as fc from 'fast-check'
+import fc from 'fast-check'
 import { expect, it, vi } from 'vitest'
 import { normalizeLlmFailure } from '../../src/adapter-failure.ts'
 import LlmRuntime, {

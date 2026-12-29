@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import * as yaml from 'js-yaml'
+import yaml from 'js-yaml'
 import { expect, it } from 'vitest'
 
 it('packages selected Linux releases and archives the verified attempt on its original Linux runner', () => {

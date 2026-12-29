@@ -2,10 +2,10 @@
 import * as ts from 'tsrs/ast'
 import { API } from 'tsrs/sync'
 
-/** Pinned npm source snapshot. */
-export const DEVTOOLS_NPM_VERSION = '1.0.1672388'
+/** Fixed npm source snapshot on the Chromium 150 branch's ancestry. */
+export const DEVTOOLS_NPM_VERSION = '1.0.1638082'
 /** Upstream commit recorded by that npm release. */
-export const DEVTOOLS_SOURCE_REVISION = 'd22e32f9a9fe2555c47fda034829cd27ce9b9d91'
+export const DEVTOOLS_SOURCE_REVISION = '0e1186138ed519d9659c1874bf6375eca4483c72'
 
 interface Edit { start: number; end: number; text: string }
 

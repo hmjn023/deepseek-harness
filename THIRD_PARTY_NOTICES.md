@@ -228,7 +228,7 @@ pnpm applies local patches to the following packages at install time, so shipped
 
 ## Chrome DevTools frontend
 
-The optional experimental Inspector distributes a locally compiled copy of [chrome-devtools-frontend 1.0.1672388](https://www.npmjs.com/package/chrome-devtools-frontend/v/1.0.1672388), from upstream revision [d22e32f9a9fe2555c47fda034829cd27ce9b9d91](https://chromium.googlesource.com/devtools/devtools-frontend/+/d22e32f9a9fe2555c47fda034829cd27ce9b9d91). The build includes the Chromium [BSD-3-Clause license](packages/experimental/inspector/assets/devtools/LICENSE) and the third-party license and notice files supplied by the npm source. The Chromium root license does not replace those dependencies' licenses.
+The optional experimental Inspector distributes a locally compiled copy of [chrome-devtools-frontend 1.0.1638082](https://www.npmjs.com/package/chrome-devtools-frontend/v/1.0.1638082), from upstream revision [0e1186138ed519d9659c1874bf6375eca4483c72](https://chromium.googlesource.com/devtools/devtools-frontend/+/0e1186138ed519d9659c1874bf6375eca4483c72). The build includes the Chromium [BSD-3-Clause license](packages/experimental/inspector/assets/devtools/LICENSE) and the third-party license and notice files supplied by the npm source. The Chromium root license does not replace those dependencies' licenses.
 
 
 ## Official Claude Code platform payloads

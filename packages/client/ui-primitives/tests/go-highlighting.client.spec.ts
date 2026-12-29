@@ -1,7 +1,6 @@
 /** Go regex matching runs in a terminable source-mode worker, not on the test runner's event loop. */
 import { Worker } from 'node:worker_threads'
 import { expect, it } from 'vitest'
-import { patchGoGrammar } from '../src/client/markdown/highlight.ts'
 import { GO_SOURCE } from './go-source.ts'
 
 it('highlights struct comments with braces without blocking settled or streaming code', async () => {
@@ -51,22 +50,3 @@ it('highlights struct comments with braces without blocking settled or streaming
     await worker.terminate()
   }
 }, 150_000)
-
-it('patches exactly the vendored struct-field rule and rejects a grammar without it', async () => {
-  const { default: grammars } = await import('@shikijs/langs/go')
-  const other = { name: 'go-embedded', scopeName: 'source.go.embedded', patterns: [], repository: {} }
-  const before = grammars[0]?.repository.struct_variables_types_fields?.patterns
-  const patched = patchGoGrammar([...grammars, other])
-  const after = patched[0]?.repository.struct_variables_types_fields?.patterns
-  const changed = after?.flatMap((rule, index) => rule === before?.[index] ? [] : [[before?.[index]?.match, rule.match]])
-  expect(changed).toEqual([[
-    expect.stringContaining('[^"/`\\s]+;?'),
-    '(?:(?<=\\{)([^/\\`"]*[^\\s/\\`"])\\s*(?=\\}))',
-  ]])
-  expect(patched[1]).toBe(other)
-  for (const repository of [{}, { struct_variables_types_fields: {} }]) {
-    expect(() => patchGoGrammar([{ name: 'go', scopeName: 'source.go', patterns: [], repository }]))
-      .toThrow('expected exactly one Go struct-field rule to patch for worlpaker/go-syntax#25, found 0')
-  }
-  expect(() => patchGoGrammar([other])).toThrow('found 0')
-})

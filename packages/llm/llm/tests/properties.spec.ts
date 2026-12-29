@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import * as fc from 'fast-check'
+import fc from 'fast-check'
 import { BlockAssembler } from '@deepseek-ai/dsh-llm'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -60,7 +60,7 @@ function feed(chunks: StreamChunk[]): BlockAssembler {
 
 describe('BlockAssembler properties', () => {
   it('partials map size never exceeds the number of distinct indices seen', () => {
-    return fc.assert(fc.property(streamArb, (chunks) => {
+    fc.assert(fc.property(streamArb, (chunks) => {
       const distinct = new Set<number>()
       for (const chunk of chunks) {
         if ('index' in chunk) distinct.add(chunk.index)
@@ -73,7 +73,7 @@ describe('BlockAssembler properties', () => {
   })
 
   it('re-assembly is idempotent: blocks() is stable across repeated calls', () => {
-    return fc.assert(fc.property(streamArb, (chunks) => {
+    fc.assert(fc.property(streamArb, (chunks) => {
       const a = feed(chunks)
       expect(a.blocks()).toEqual(a.blocks())
       // And message().content mirrors blocks().
@@ -82,7 +82,7 @@ describe('BlockAssembler properties', () => {
   })
 
   it('blocks() never throws and yields only valid content-block tags', () => {
-    return fc.assert(fc.property(streamArb, (chunks) => {
+    fc.assert(fc.property(streamArb, (chunks) => {
       const blocks = feed(chunks).blocks()
       for (const block of blocks) {
         expect(['text', 'reasoning', 'tool-call', 'tool-result']).toContain(block.type)
@@ -91,7 +91,7 @@ describe('BlockAssembler properties', () => {
   })
 
   it('finish reflects the last finish chunk, or defaults to stop when none arrives', () => {
-    return fc.assert(fc.property(streamArb, (chunks) => {
+    fc.assert(fc.property(streamArb, (chunks) => {
       const a = feed(chunks)
       const finishes = chunks.filter(c => c.type === 'finish')
       if (finishes.length === 0) {

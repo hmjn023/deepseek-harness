@@ -55,7 +55,8 @@ export function logTransportOptions(
     }),
     // An agent factory owns the returned agent, including its keepAlive setting.
     agentFactory: typeof options.httpAgentOptions === 'function' ? options.httpAgentOptions
-      : httpAgentFactoryFromOptions({ keepAlive: options.keepAlive ?? true, ...options.httpAgentOptions }),
+      // The SDK otherwise inherits process-wide proxy credentials for direct feedback.
+      : httpAgentFactoryFromOptions({ keepAlive: options.keepAlive ?? true, proxyEnv: {}, ...options.httpAgentOptions }),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
   }
 }
