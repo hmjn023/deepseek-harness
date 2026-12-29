@@ -125,7 +125,7 @@ describe('CI workflow', () => {
     expect(pythonSdk).not.toHaveProperty('uses')
     expect(runtime.needs).toBe('python-sdk')
     expect(runtime.strategy).toBeUndefined()
-    expect(evaluateRunsOn(runtime.with.targets, { github: { event_name: 'pull_request' } })).toBe('node24-linux-x64')
+    expect(evaluateRunsOn(runtime.with.targets, { github: { event_name: 'workflow_dispatch' } })).toBe('node24-linux-x64')
     expect(runtime.uses).toBe('./.github/workflows/build-exe-for-python-sdk.yml')
     const windowsJobs = Object.entries(ciWindows.jobs)
       .filter(([name]) => !['windows-checks-passed', 'windows-publisher', 'windows-coverage', 'windows-coverage-report'].includes(name))
@@ -345,9 +345,9 @@ describe('CI workflow', () => {
     expect(job.steps).toContainEqual(expect.objectContaining({ name: 'Build (lib for the e2e example bins)', run: 'pnpm run build:artifacts --profile official' }))
   })
 
-  it('selects artifact builds only for PR release rehearsals', () => {
-    for (const [file, pullRequest, otherwise] of [
-      // release:pack refuses to pack the @deepseek-ai/dsh documentation a build did not stage, so the PR lane stages it too.
+  it('selects artifact builds only for manual release rehearsals', () => {
+    for (const [file, manual, otherwise] of [
+      // release:pack refuses to pack the @deepseek-ai/dsh documentation a build did not stage, so the manual lane stages it too.
       ['release.yml', 'pnpm run build:artifacts --profile official --stage-dsh-docs', 'pnpm run build:official'],
       ['release-vendor.yml', 'pnpm exec tsx scripts/compile-referenced-projects.ts host-libraries', 'pnpm run build:lib:host'],
     ] as const) {
@@ -355,11 +355,11 @@ describe('CI workflow', () => {
       if (!Array.isArray(job.steps)) throw new TypeError(`${file} pack must define steps`)
       const step = job.steps.filter(isRecord).find(candidate => typeof candidate.run === 'string'
         && (candidate.run.includes('build:artifacts') || candidate.run.includes('host-libraries')))
-      const expression = `github.event_name == 'pull_request' && '${pullRequest}' || '${otherwise}'`
+      const expression = `github.event_name == 'workflow_dispatch' && '${manual}' || '${otherwise}'`
       expect(step?.run).toBe(`\${{ ${expression} }}`)
-      for (const event of ['pull_request', 'push', 'workflow_dispatch']) {
+      for (const event of ['push', 'workflow_dispatch']) {
         const selected: unknown = runInNewContext(expression, { github: { event_name: event } }, { timeout: 1000 })
-        expect(selected).toBe(event === 'pull_request' ? pullRequest : otherwise)
+        expect(selected).toBe(event === 'workflow_dispatch' ? manual : otherwise)
       }
     }
   })
@@ -1180,7 +1180,7 @@ describe('CI workflow', () => {
       if (file === 'ci.yml') {
         expect(child.on).toEqual({ workflow_call: null })
       } else {
-        expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'workflow_call'])
+        expect(Object.keys(child.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'workflow_call', 'workflow_dispatch'])
         const scope = workflowEvent(child, 'pull_request')
         expect(scope.paths).toContain('.github/workflows/' + file)
         expect(scope.paths).toContain('python/**')
@@ -1192,8 +1192,8 @@ describe('CI workflow', () => {
         if (name.endsWith('-checks-passed') || name === 'node-24-bench-report') continue
         if (!isRecord(job) || typeof job.if !== 'string') throw new TypeError(`${name} must restrict caller events`)
         for (const [event, ref, expected] of [
-          ['pull_request', 'refs/pull/42/merge', true], ['push', 'refs/heads/master', true],
-          ['push', 'refs/heads/topic', false], ['workflow_dispatch', 'refs/heads/master', false],
+          ['pull_request', 'refs/pull/42/merge', name !== 'python-runtime'], ['push', 'refs/heads/master', true],
+          ['push', 'refs/heads/topic', false], ['workflow_dispatch', 'refs/heads/master', file === 'ci-python.yml'],
         ] as const) {
           const github = { event_name: event, ref }
           expect(runInNewContext(job.if, { github }, { timeout: 1000 }), `${name}: ${event} ${ref}`).toBe(expected)
@@ -1294,7 +1294,7 @@ describe('CI workflow', () => {
     }
 
     expect(pythonRuntime).toMatchObject({
-      if: "github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')",
+      if: "github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')",
       name: 'python runtime / release-shaped matrix',
       uses: './.github/workflows/build-exe-for-python-sdk.yml',
       with: { ci: true },
@@ -1303,13 +1303,13 @@ describe('CI workflow', () => {
       },
     })
     if (!isRecord(pythonRuntime.with)) throw new TypeError('CI Python runtime job must define inputs')
-    expect(evaluateRunsOn(pythonRuntime.with.targets, { github: { event_name: 'pull_request' } }))
+    expect(evaluateRunsOn(pythonRuntime.with.targets, { github: { event_name: 'workflow_dispatch' } }))
       .toBe('node24-linux-x64')
     expect(evaluateRunsOn(pythonRuntime.with.targets, { github: { event_name: 'push', ref: 'refs/heads/master' } }))
       .toBe('node24-linux-x64,node24-linux-arm64')
     expect(aggregate.needs).toEqual(['python-sdk', 'python-runtime'])
     expect(aggregate.if).toBe(
-      "${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}",
+      "${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}",
     )
     for (const file of ['ci.yml', 'ci-windows.yml']) {
       const other = loadWorkflow('.github/workflows/' + file)
@@ -2549,11 +2549,11 @@ describe('Plugin compatibility workflows', () => {
     expect(onlyStep(analysis, 'analyze')).toEqual({ uses: CHECK_ACTION, with: { 'command': 'community', 'node-version': NODE_VERSION } })
   })
 
-  it('publishes both reports and prunes previews with the check action after an analysis run completes', () => {
+  it('publishes reports after analysis and prunes previews only on manual runs', () => {
     const publisher = loadWorkflow('.github/workflows/plugin-compat-publish.yml')
     if (!isRecord(publisher.on)) throw new TypeError('plugin-compat-publish workflow must define events')
     expect(publisher.name).toBe('plugin-compat-publish')
-    expect(Object.keys(publisher.on)).toEqual(['workflow_run', 'schedule'])
+    expect(Object.keys(publisher.on)).toEqual(['workflow_run', 'workflow_dispatch'])
     expect(workflowEvent(publisher, 'workflow_run')).toEqual({ workflows: ['plugin-compat'], types: ['completed'] })
     // Each job declares its own permissions; contents: write creates the preview commits and refs.
     expect(publisher.permissions).toEqual({})
@@ -2610,9 +2610,9 @@ describe('Plugin compatibility workflows', () => {
       with: { 'command': 'publish-internal', 'node-version': NODE_VERSION, 'internal-result': '${{ needs.internal.result }}' },
     })
 
-    // The daily run only deletes expired preview refs, with the contents token alone.
+    // The manual run only deletes expired preview refs, with the contents token alone.
     const prune = workflowJob(publisher, 'prune-previews')
-    expect(prune).toMatchObject({ if: "github.event_name == 'schedule'", permissions: { contents: 'write' } })
+    expect(prune).toMatchObject({ if: "github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", permissions: { contents: 'write' } })
     expect(onlyStep(publisher, 'prune-previews')).toEqual({ uses: CHECK_ACTION, with: { 'command': 'prune', 'node-version': NODE_VERSION } })
   })
 })
@@ -2755,7 +2755,7 @@ describe('npm release workflows', () => {
     const commands = dependencies.steps.flatMap(step =>
       isRecord(step) && typeof step.run === 'string' ? [step.run] : [])
 
-    expect(Object.keys(workflow.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch'])
+    expect(Object.keys(workflow.on).sort()).toEqual(['push', 'workflow_dispatch'])
     // Both verifications run from one step so the lane pays their longer half.
     const combined = commands.find(command => command.includes('verify-package-dependencies'))
     expect(combined).toContain('verify-npm-install-layout')

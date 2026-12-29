@@ -6,7 +6,7 @@
 
 ## 运行受影响的测试
 
-在此 fork 中，[PR 验证](../.github/workflows/fork-pr.yml) 将预合并结果与 PR 事件记录的基准提交进行比较。工作流变更会选中验证工具自测和检查 GitHub Actions 工作流的单元测试。单元测试和 Web 测试仅在各自选中至少一个文件时启动。计划和测试摘要作为 Actions 产物保留七天。
+在此 fork 中，[PR 验证](../.github/workflows/fork-pr.yml) 检查变更行的空白错误，生成受影响的测试计划，并按需运行验证工具自测和议题策略测试。计划保留七天。要运行单元测试、Web 测试和类型检查，请在 **Actions → Fork PR → Run workflow** 中选择分支。Python 相关变更还会运行无需密钥的 SDK 测试。使用 **CI Python** 构建运行时，使用 **Release (dsh)** 或 **Release (vendor)** 检查软件包。
 
 ```sh
 pnpm run verify:diff --list
@@ -15,9 +15,9 @@ pnpm run verify:diff HEAD~1 --lane web --list
 pnpm run verify:diff --path apps/web/tests/composer-shortcuts.e2e.ts --built
 ```
 
-使用 `pnpm run verify:diff origin/master --profile pr --list` 预览 PR 选中的测试。源码变更会保留修改包的单元测试并抽取使用方测试，目标为 80 个单元测试文件和 6 个 Web 文件。Web 优先检查受影响的启动和输入框快捷键。直接修改的测试及其依赖关系可使数量超过目标。计划记录推迟执行的数量。共享构建配置、锁文件、Typert 和删除的源码保留完整的影响范围。根目录 Git 忽略规则和文档翻译记录不触发产品测试。议题管理变更运行策略测试。
+使用 `pnpm run verify:diff origin/master --profile pr --list` 预览 PR 选中的测试。对于源码变更，计划会保留修改包的单元测试并抽取使用方测试，目标为 80 个单元测试文件和 6 个 Web 文件。Web 优先检查受影响的启动和输入框快捷键。直接修改的测试及其依赖关系可使数量超过目标。计划记录推迟执行的数量。共享构建配置、锁文件、Typert 和删除的源码保留完整的影响范围。根目录 Git 忽略规则和文档翻译记录不触发产品测试。议题管理变更运行策略测试。
 
-使用 `pnpm run verify:diff --profile full` 运行全部单元测试和 Web 测试、验证工具自测和议题策略测试。手动和每晚执行的 Fork PR 使用此模式，定时执行时间为 UTC 17:27。Web 任务在构建后检查类型。只有单元测试时，并行运行无需打包的类型检查。
+使用 `pnpm run verify:diff --profile full` 运行全部单元测试和 Web 测试、验证工具自测和议题策略测试。手动执行的 Fork PR 使用此模式。Web 任务在构建后检查类型。只有单元测试时，并行运行无需打包的类型检查。
 
 默认检查相对 HEAD 的已跟踪和未跟踪变更，运行受影响的单元测试和 Web 测试。验证流程变更还会运行 `verify:self`。位置参数指定起始 Git 提交。重复使用 `--path` 可改为手动指定变更集合。大范围改动先用 `--list` 预览 JSON 计划。可重复使用 `--lane` 限定范围。额外的 `expected`、`snapshot` 和 `e2e` 各自按需全量运行。已注册的测试和模型另用 `verify:changed` 运行。
 
