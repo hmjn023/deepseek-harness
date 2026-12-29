@@ -15702,8 +15702,8 @@ importers:
         specifier: ^1.11.0
         version: 1.12.0(@modelcontextprotocol/sdk@1.32.3(supports-color@11.0.0)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(google-auth-library@10.7.0(supports-color@11.0.0))(supports-color@11.0.0)(ws@8.23.4)(zod@4.6.7)
       cross-spawn:
-        specifier: ^8.0.0
-        version: 8.0.0
+        specifier: ^7.1.2
+        version: 7.1.2
       undici:
         specifier: 8.14.1
         version: 8.14.1
@@ -30244,10 +30244,6 @@ packages:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
-  cross-spawn@8.0.0:
-    resolution: {integrity: sha512-2/KkEzBTPqb9q9+cS43hbAmkAeD9WDSNAwXbwJz4bRbntJnMpFamzCCDfhzgGIp8HnZ8dkSmhPpcHGWTGlqd3g==}
-    engines: {node: '>=22.13.0'}
-
   css-tree@3.2.1:
     resolution: {integrity: sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA==}
     engines: {node: ^10 || ^12.20.0 || ^14.13.0 || >=15.0.0}
@@ -38619,11 +38615,6 @@ snapshots:
       path-key: 3.1.1
       shebang-command: 2.0.0
       which: 2.0.2
-
-  cross-spawn@8.0.0:
-    dependencies:
-      path-key: 4.0.0
-      shebang-command: 2.0.0
 
   css-tree@3.2.1:
     dependencies:
