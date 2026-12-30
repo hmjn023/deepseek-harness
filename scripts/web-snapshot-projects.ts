@@ -100,11 +100,23 @@ export function sliceOfTest(index: number, count: number): number {
   return (index % count) + 1
 }
 
+/**
+ * Local replay uses at most two browsers at once and leaves CPU for their hosts.
+ * @param mode - Snapshot mode. Only replay is read-only.
+ * @param cpus - CPU budget available to the process.
+ * @returns Local Vitest file worker limit before any explicit CLI override.
+ */
+export function webReplayWorkers(mode: string | undefined, cpus: number): number {
+  if (mode && mode !== 'replay') return 1
+  return cpus >= 4 ? 2 : 1
+}
+
 /** Inline Vitest project entry; every entry extends the root configuration. */
 export interface WebSnapshotProject {
   readonly extends: true
   readonly test: {
     readonly name: string
+    readonly fileParallelism?: boolean
     readonly include: string[]
     readonly exclude?: string[]
     readonly env?: Record<string, string>
@@ -120,7 +132,7 @@ export interface WebSnapshotProject {
  */
 export function webSnapshotProjects(include: readonly string[], defaultExclude: readonly string[]): WebSnapshotProject[] {
   return [
-    { extends: true, test: { name: WEB_SNAPSHOT_SERIAL_PROJECT, include: [...WEB_SNAPSHOT_SERIAL_FILES] } },
+    { extends: true, test: { name: WEB_SNAPSHOT_SERIAL_PROJECT, fileParallelism: false, include: [...WEB_SNAPSHOT_SERIAL_FILES] } },
     { extends: true, test: { name: 'web', include: [...include], exclude: [...defaultExclude, ...WEB_SNAPSHOT_SERIAL_FILES, ...Object.keys(WEB_SNAPSHOT_SLICE_COUNTS)] } },
     ...Object.entries(WEB_SNAPSHOT_SLICE_COUNTS).flatMap(([file, count]) =>
       Array.from({ length: count }, (_, index): WebSnapshotProject => ({

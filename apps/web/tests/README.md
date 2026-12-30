@@ -10,6 +10,8 @@ After installing workspace dependencies, install the browsers and their system d
 pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium webkit
 ```
 
+Run `pnpm run test:web:built` after building. On machines with at least four available CPUs, replay uses two file workers by default. The three files in `web-serial` run alone because they edit shared build output or check heartbeat timing. Record and refresh use one worker. To replay serially, pass `--maxWorkers=1`.
+
 On Linux, `--with-deps` installs dependencies through the system package manager. The persistent CI VM must provide these dependencies through image maintenance; CI installs only the browser binaries, as required by the [failover runbook](../../../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md).
 
 Ordinary scenarios begin with no registered Workspace or Session and a durable marker recording a removed default Workspace, so explicit folder-selection scenarios retain control of their cwd. `launchWebScaffold({ firstUse: true })` leaves initialization eligible for startup scenarios.
