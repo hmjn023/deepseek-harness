@@ -1707,10 +1707,19 @@ describe('web e2e: long Chat scroll contract', () => {
       const railScroller = rail.locator('[class*="scroller"]')
       await expect.poll(() => railScroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
       await expect.poll(() => rail.locator('[class*="fadeTop"]').count(), { timeout: 15_000 }).toBe(1)
-      const bodyBeforeRailScroll = await scrollGeometry(world.page)
       // Leave the session row so its hover card releases the rail.
       await world.page.mouse.move(0, 0)
       await railScroller.hover()
+      // The virtual transcript can adjust its estimated height while the hover card closes.
+      // Sample the settled position immediately before sending the wheel to the rail.
+      let bodyBeforeRailScroll = await scrollGeometry(world.page)
+      await expect.poll(async () => {
+        await nextPaint(world.page)
+        const current = await scrollGeometry(world.page)
+        const stable = current.scrollTop === bodyBeforeRailScroll.scrollTop
+        bodyBeforeRailScroll = current
+        return stable
+      }).toBe(true)
       await world.page.mouse.wheel(0, -HISTORY_FIXTURE.turns * 10)
       await expect.poll(() => railScroller.evaluate(element => element.scrollTop)).toBe(0)
       await firstUnloaded.waitFor({ state: 'visible' })
