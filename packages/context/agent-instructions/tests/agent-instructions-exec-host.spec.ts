@@ -5,6 +5,7 @@
  * the execution host is the agent's only machine, and the same RPC also reads the user-global files in that host's
  * home directory, which render by their absolute path.
  */
+import { nonGitWorkspace } from '../../../../scripts/non-git-workspace.ts'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as nodePath from 'node:path'
@@ -609,6 +610,7 @@ describe('workspace instructions of the selected checkout', () => {
     const { remote, hostHome } = await checkouts()
     // This machine works in the directory that is the `.dsh` home root of the execution host.
     const local = join(hostHome, '.dsh')
+    await mkdir(join(local, '.git'), { recursive: true })
     await write(join(local, 'AGENTS.md'), 'host home rule')
     const { ctx, agent } = await setup(local, inProcess, { hostSwitch: single() })
     try {
@@ -1003,7 +1005,7 @@ describe('workspace instructions of the selected checkout', () => {
     await write(join(remote, 'AGENTS.local.md'), 'exec-host local overlay')
     await write(join(remote, 'CLAUDE.local.md'), 'exec-host claude local')
     await write(join(remote, 'sub/CLAUDE.md'), 'x'.repeat(200))
-    const noGit = await realpath(await mkdtemp(join(tmpdir(), 'dsh-instructions-nogit-')))
+    const noGit = await nonGitWorkspace()
     tempDirs.push(noGit)
     await write(join(noGit, 'AGENTS.md'), 'standalone exec-host rule')
 

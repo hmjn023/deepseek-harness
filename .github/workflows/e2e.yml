@@ -8,13 +8,10 @@ name: E2E (real DeepSeek API)
 # Keep this secret-bearing suite off pull requests, including pull_request_target.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master]
 
-# Only master pushes need a result for every run. Other events keep the latest per ref.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/master' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # Least privilege: this job only reads the repo to run tests.
 permissions:

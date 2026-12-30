@@ -1,9 +1,8 @@
-# Linux sandbox checks on master.
+# Manual Linux sandbox checks.
 name: Sandbox
 
 on:
-  push:
-    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read

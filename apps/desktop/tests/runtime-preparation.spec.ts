@@ -54,6 +54,8 @@ beforeEach(() => {
   state.failure = undefined
   process.argv = [process.execPath, 'prepare-runtime.ts']
   vi.stubEnv('DSH_DESKTOP_PACKAGING_RUN_DIR', undefined)
+  // The mocked Windows version probe needs a path without downloading a host binary.
+  vi.stubEnv('ELECTRON_OVERRIDE_DIST_PATH', join(state.root, 'electron'))
   state.extractElectron.mockImplementation(async () => {
     if (state.failure === 'electron') throw new Error('Electron extraction failed')
   })

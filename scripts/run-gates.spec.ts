@@ -1066,21 +1066,19 @@ describe('Typert contract preparation', () => {
     expect(subject[0]).toMatchObject({ displayCommand: 'pnpm run build:artifacts', env: { DSH_BUILD_CLIENT_PROFILE: 'official' } })
   })
 
-  it('runs restored-artifact consumers without a build or browsers', () => {
+  it('runs restored-artifact consumers without rebuilding or running E2E suites', () => {
     vi.stubEnv('DSH_CI_PLAYWRIGHT_INSTALL', 'with-deps')
     const subject = withPnpmEntrypoint(() => gatesForMode('ci-consumers-prebuilt'))
 
     expect(subject.map(item => [item.id, item.needs ?? [], item.after ?? []])).toEqual([
       ['node-compat', [], []],
       ['snapshot', [], []],
-      ['expected-output', [], []],
       ['doc-typecheck', [], []],
-      ['built-bin-smoke', [], []],
     ])
     expect(subject.find(item => item.id === 'doc-typecheck')?.env).toMatchObject({ DSH_DOC_TYPECHECK_USE_BUILD_OUTPUT: '1' })
   })
 
-  it('leaves the web snapshot adapters to the web shards only in the restored-artifact consumers', () => {
+  it('excludes browser adapters from the restored-artifact consumers', () => {
     const snapshotEnv = (mode: Mode) => withPnpmEntrypoint(() => gatesForMode(mode)).find(item => item.id === 'snapshot')?.env
 
     expect(snapshotEnv('ci-consumers-prebuilt')).toEqual({ DSH_EXAMPLE_MODE: 'lib', DSH_SNAPSHOT_SKIP_WEB_ADAPTERS: '1' })

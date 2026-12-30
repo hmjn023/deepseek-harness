@@ -8,11 +8,10 @@ import { load } from 'js-yaml'
 
 const workflow = name => load(readFileSync('.github/workflows/' + name + '.yml', 'utf8'))
 
-test('real API tests run only on manual requests and main or master pushes', () => {
-  assert.deepEqual(workflow('e2e').on, {
-    workflow_dispatch: null,
-    push: { branches: ['main', 'master'] },
-  })
+test('real API and sandbox E2E tests run only on manual requests', () => {
+  for (const name of ['e2e', 'sandbox']) {
+    assert.deepEqual(workflow(name).on, { workflow_dispatch: null }, name)
+  }
 })
 
 test('the PR runs the merge against its event base without credentials or a second full Linux run', () => {

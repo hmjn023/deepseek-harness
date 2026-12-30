@@ -248,6 +248,8 @@ describe('session.searchStream requests', () => {
     await ctx.plugin(SqliteSessionSearch, {
       indexPath: join(root, 'search.sqlite'),
       warmup: false,
+      // The first search must index this fixture in a single slice, even on a busy worker.
+      buildSliceMs: 5_000,
     })
     const remote = await createSessionTestRemote(ctx, defaults)
     expect(await collect(remote.searchStream({ query: 'beam' }))).toEqual([

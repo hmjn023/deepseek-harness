@@ -4,6 +4,7 @@
  * function is self-contained and executes in a single RPC; in-process execution host tests cover error, bound, and
  * cancellation paths.
  */
+import { nonGitWorkspace } from '../../../../scripts/non-git-workspace.ts'
 import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -486,7 +487,8 @@ describe('skill roots in a non-local execution host', () => {
   }, 30_000)
 
   it('handles parity cases: missing dirs, invalid frontmatter, non-text files, symlinks, and non-skill entries', async () => {
-    const dir = await tempDir()
+    const dir = await nonGitWorkspace()
+    tempDirs.push(dir)
     const home = join(dir, 'home')
     const workspace = join(dir, 'workspace-no-git')
     await mkdir(workspace, { recursive: true })

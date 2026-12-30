@@ -199,7 +199,7 @@ pi-ai 检查会在内存中重新生成预期元数据。数据过期时，检�
 
 如果推送到 master 后的第 1 或第 2 次尝试失败或超时，[CI master retry](../.github/workflows/ci-master-retry.yml) 会请求 GitHub 在同一次运行中重跑失败或超时的任务及依赖它们的任务。手动重跑也计入尝试次数。判断某个任务是否恢复时，比较这次运行中同一任务、同一分片在各次尝试中的结果。
 
-每次推送到 master 都独立检查。[Sandbox](../.github/workflows/sandbox.yml) 覆盖 Bubblewrap 和 Landlock。[Node Addon System](../.github/workflows/node-addon-system.yml) 启用后，CI 矩阵仅选择 Linux x64 和 ARM64。
+每次推送到 master 都独立检查。自动 CI 跳过端到端测试。手动运行 [Sandbox](../.github/workflows/sandbox.yml) 可检查 Bubblewrap 和 Landlock。[Node Addon System](../.github/workflows/node-addon-system.yml) 启用后，CI 矩阵仅选择 Linux x64 和 ARM64。
 
 自动检查不运行 Windows 和 macOS 任务。Wine 只在手动触发时运行。发布打包保留各平台的目标。
 

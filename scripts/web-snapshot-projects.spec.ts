@@ -9,8 +9,26 @@ import {
   parseWebSnapshotShard,
   sliceOfTest,
   sliceProjectName,
+  webReplayWorkers,
   webSnapshotProjects,
 } from './web-snapshot-projects.ts'
+
+describe('local web replay', () => {
+  it('reserves browser CPU and keeps writes on one worker', () => {
+    for (const mode of [undefined, '', 'replay']) {
+      expect([1, 2, 3, 4, 16].map(cpus => webReplayWorkers(mode, cpus))).toEqual([1, 1, 1, 2, 2])
+    }
+    for (const mode of ['record', 'refresh']) expect(webReplayWorkers(mode, 16)).toBe(1)
+  })
+
+  it('isolates build edits and heartbeat checks from all parallel projects', () => {
+    const projects = webSnapshotProjects(['apps/web/tests/**/*.e2e.ts'], [])
+    const serial = projects.filter(project => project.test.fileParallelism === false)
+    expect(serial.map(project => project.test.include)).toEqual([WEB_SNAPSHOT_SERIAL_FILES])
+    expect(projects.find(project => project.test.name === 'web')?.test.exclude)
+      .toEqual(expect.arrayContaining([...WEB_SNAPSHOT_SERIAL_FILES]))
+  })
+})
 
 describe('web snapshot test slices', () => {
   it('assigns tests to slices round-robin by depth-first index', () => {

@@ -213,7 +213,10 @@ it('stops waiting for a slow index when the call is cancelled, and still caches 
   second.abort('plain reason')
   for (const result of await Promise.all(pending)) expect(result.isError).toBe(true)
   respond(new Response(JSON.stringify(document)))
-  await vi.waitFor(() => { expect(ctx.pluginMarket.listIndexes()[0]?.title).toEqual(document.title) })
+  // Join the shared read while its worker finishes parsing, without starting another fetch.
+  await ctx.pluginMarket.search(URL_A, { sort: { kind: 'index' }, offset: 0, limit: 1 })
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(ctx.pluginMarket.listIndexes()[0]?.title).toEqual(document.title)
 })
 
 it('registers the tool only while the pluginMarket service is mounted', async () => {

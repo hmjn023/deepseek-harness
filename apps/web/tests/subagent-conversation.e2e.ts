@@ -983,9 +983,12 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
     // The current crumb is plain text; the fork sits at the root, so no ancestor crumb buttons remain.
     await expect.poll(() => hierarchy.getByText(`${CHILD_TITLE} (1)`, { exact: true }).count()).toBe(1)
     expect(await hierarchy.getByRole('button').count()).toBe(0)
+    // The parent was created at suite startup. Only the newly forked row must still be fresh.
+    const tree = page.getByRole('tree', { name: 'Sessions' })
+    await tree.getByRole('treeitem', { selected: true, name: / now$/u }).waitFor()
     await compareOrRefreshGolden(
       FORK_EXPECTED,
-      await captureStableAria(page, '[role="tree"][aria-label="Sessions"]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[role="tree"][aria-label="Sessions"]', scaffold.workspaceCwd, { normalizeAge: true }),
       MODE,
     )
   })

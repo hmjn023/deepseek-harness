@@ -1,7 +1,8 @@
+import { availableParallelism } from 'node:os'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import WebSnapshotSequencer from './scripts/web-snapshot-sequencer.ts'
-import { webSnapshotProjects } from './scripts/web-snapshot-projects.ts'
+import { webReplayWorkers, webSnapshotProjects } from './scripts/web-snapshot-projects.ts'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 
 // Web browser lane: real host entry points, built-client interaction snapshots,
@@ -14,6 +15,8 @@ try {
 } catch (_missingEnvFile) {
   // Without a root .env, tests read credentials from the process environment.
 }
+
+const workers = webReplayWorkers(process.env.DSH_SNAPSHOT, availableParallelism())
 
 export default defineConfig({
   // Same resolution note as vitest.config.ts: the tsconfig.base.json paths
@@ -32,11 +35,13 @@ export default defineConfig({
       'packages/experimental/inspector/tests/client-browser.e2e.ts',
       'packages/client/ui-device-info/tests/built-lib.e2e.ts',
     ], configDefaults.exclude),
-    // Local and record runs stay serial. CI runs workspace-mutating HMR and
-    // dynamic Cordis lifecycle coverage before parallelizing the remaining files.
+    // Real browser state can span several host round trips and a settings reload.
+    expect: { poll: { timeout: 10_000 } },
     testTimeout: 180_000,
     hookTimeout: 120_000,
-    fileParallelism: false,
+    // Vitest runs the web-serial project in a separate single-worker group.
+    maxWorkers: workers,
+    fileParallelism: workers > 1,
     // `--shard` splits CI's two web snapshot machines by file weight, not file count.
     sequence: { sequencer: WebSnapshotSequencer },
   },

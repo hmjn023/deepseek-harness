@@ -10,6 +10,8 @@
 pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium webkit
 ```
 
+构建后运行 `pnpm run test:web:built`。当可用 CPU 至少有四个时，回放默认使用两个文件工作进程。`web-serial` 中的三个文件会修改共享构建产物或检查心跳时序，因此单独串行运行。录制和刷新只使用一个工作进程。要串行回放，请传入 `--maxWorkers=1`。
+
 在 Linux 上，`--with-deps` 会通过系统包管理器安装依赖。持久化 CI VM 必须通过镜像维护提供这些依赖，CI 只安装浏览器程序，遵循[故障切换手册](../../../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md)的要求。
 
 普通场景以没有已登记 Workspace 或 Session、但持久化标记记录默认 Workspace 已被删除的状态启动，使显式文件夹选择场景自行决定 cwd。`launchWebScaffold({ firstUse: true })` 保留初始化资格，供启动场景使用。

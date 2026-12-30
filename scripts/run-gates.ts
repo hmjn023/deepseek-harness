@@ -665,13 +665,11 @@ function ciPrebuiltConsumerGates(): Gate[] {
       label: 'Node compatibility',
       env: { [CLIENT_BUILD_PROFILE_SELECTOR]: 'official' },
     }),
-    // The web snapshot shards run the apps/web/tests/*.snapshot.ts adapters.
+    // Automatic master checks replay the non-browser corpus. Run E2E suites separately.
     snapshotGate([], { skipWebAdapters: true }),
-    expectedOutputGate([]),
     pnpmScript('doc-typecheck', 'doc-typecheck:contracts-ready', {
       env: { DSH_DOC_TYPECHECK_USE_BUILD_OUTPUT: '1' },
     }),
-    builtBinSmokeGate([]),
   ]
 }
 

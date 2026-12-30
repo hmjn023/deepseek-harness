@@ -23,6 +23,7 @@
 // assertConsumed for the teardown fixture-consumption check).
 import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { nonGitWorkspaceParent } from '../../../scripts/non-git-workspace.ts'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -505,8 +506,8 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     : await Promise.all(options.replayChildFixtures.map(path => selectedSessionFixture(path)))
   const compareReplaySession = options.compareReplaySession ?? await ownsReplayFixture(replayFixture)
   const publicMount = options.publicMount
-  // Chromium maps *.localhost to loopback without a resolver.
-  const publicHost = publicMount === undefined ? undefined : 'public.localhost'
+  // Node-side Playwright requests also need to resolve the proxy independently of Chromium.
+  const publicHost = publicMount === undefined ? undefined : 'localhost'
   const publicPrefix = publicMount === undefined
     ? undefined
     : `/${(publicMount.prefix ?? 'tools/dsh/').replace(/^\/+|\/+$/gu, '')}/`
@@ -538,7 +539,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       process.env.DEEPSEEK_API_KEY = originalDeepSeekCredential
     }
   }
-  const workspaceParent = await realpath(tmpdir())
+  const workspaceParent = await nonGitWorkspaceParent()
   let workspacePrefix = 'dsh-web-e2e-ws-'
   if (options.workspacePathLength !== undefined) {
     // mkdtemp appends six characters; JSON quoting is part of the runtime-context text.

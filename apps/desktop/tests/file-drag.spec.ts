@@ -93,11 +93,16 @@ it('cancels icon preparation on shutdown without waiting for the icon service', 
 it('cancels stalled icon preparation and returns its storage budget before the icon completes', async () => {
   const f = await fixture()
   const icon = Promise.withResolvers<NativeImage>()
-  electron.getFileIcon.mockReturnValueOnce(icon.promise)
+  const requested = Promise.withResolvers<undefined>()
+  electron.getFileIcon.mockImplementationOnce(() => {
+    requested.resolve(undefined)
+    return icon.promise
+  })
   const preparing = f.call(DESKTOP_IPC.fileDragPrepare,
     { kind: 'bytes', bytes: new Uint8Array(64 * 1024 * 1024), name: 'large.pdf', mediaType: 'application/pdf' }, 'cancelled')
   const rejected = expect(preparing).rejects.toThrow('cancelled')
-  await vi.waitFor(() => { expect(electron.getFileIcon).toHaveBeenCalledOnce() })
+  await requested.promise
+  expect(electron.getFileIcon).toHaveBeenCalledOnce()
   await f.call(DESKTOP_IPC.fileDragCancel, 'cancelled')
   await rejected
   expect(await readdir(f.root)).toEqual([])

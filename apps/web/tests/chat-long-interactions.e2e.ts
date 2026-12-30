@@ -207,6 +207,8 @@ describe('web e2e: long Chat interaction contract', () => {
     const firstTurnButton = turnNavigation
       .getByRole('button', { name: 'Load and jump to turn 1', exact: true })
     const railScroller = turnNavigation.locator('[class*="scroller"]')
+    // Leave the session row so its hover card releases the rail.
+    await page.mouse.move(0, 0)
     await railScroller.hover()
     await page.mouse.wheel(0, -FIXTURE_TURNS * 10)
     await expect.poll(() => railScroller.evaluate(element => element.scrollTop)).toBe(0)

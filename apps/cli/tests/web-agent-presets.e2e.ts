@@ -257,7 +257,11 @@ function toolParameterNames(ctx: Context, agent: Agent, toolName: string): strin
 
 let ctx: Context
 beforeAll(async () => {
-  ctx = await bootWeb(await mkdtemp(join(tmpdir(), 'dsh-web-presets-')))
+  // The catalog checks route readiness without issuing a search.
+  ctx = await bootWeb(await mkdtemp(join(tmpdir(), 'dsh-web-presets-')), [
+    { id: 'web', config: { searchProvider: 'deepseek-official', fetchProvider: 'http' } },
+    { id: 'web-search-deepseek', config: { apiKey: 'fixture-search-key' } },
+  ])
 }, 120_000)
 
 describe('the shipped Web composition', () => {
@@ -817,6 +821,7 @@ describe('the shipped Web composition', () => {
 
   it('merges the global skill layer into a preset agent\'s catalog, keeping local discovery preset-side', async () => {
     const proj = await mkdtemp(join(tmpdir(), 'dsh-preset-skill-proj-'))
+    await mkdir(join(proj, '.git'))
     await mkdir(join(proj, '.dsh', 'skills', 'project-proof'), { recursive: true })
     await writeFile(join(proj, '.dsh', 'skills', 'project-proof', 'SKILL.md'), [
       '---',

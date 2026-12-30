@@ -111,13 +111,14 @@ async function deepseekDefaultsServer(
       requests.push(JSON.parse(body) as JsonObject)
       paths.push(request.url ?? '')
       response.writeHead(200, { 'content-type': 'text/event-stream' })
-      let keepAlives = 3
+      // Keep the native stream open past its 1s idle limit, with margin for a busy test worker.
+      let keepAlives = options.piAiCompatibility === true ? 3 : 12
       const write = (): void => {
         // One-shot teardown may cancel background title work after the main response.
         if (keepAlives-- > 0
           || (options.waitForTitleRequest === true && !requests.some(isTitleRequest))) {
           response.write(': keep-alive\n\n')
-          timer = setTimeout(write, 60)
+          timer = setTimeout(write, 100)
           return
         }
         if (options.piAiCompatibility !== true) {
@@ -138,7 +139,8 @@ async function deepseekDefaultsServer(
           '',
         ].join('\n\n'))
       }
-      let timer = setTimeout(write, 60)
+      let timer: ReturnType<typeof setTimeout>
+      write()
       response.once('close', () => { clearTimeout(timer) })
     })
   })
@@ -840,7 +842,7 @@ describe('headless stream-json snapshots', () => {
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
 
   it('keeps provider comments alive and sends DeepSeek defaults through the one-shot app', async () => {
-    const server = await deepseekDefaultsServer()
+    const server = await deepseekDefaultsServer({ waitForTitleRequest: true })
     try {
       const result = await runLoaderSmoke({
         label: 'DeepSeek adapter defaults headless stream-json snapshot',
@@ -907,7 +909,7 @@ describe('headless stream-json snapshots', () => {
       try {
         const decoder = new TextDecoder()
         let body = ''
-        // Four heartbeats cross the ordinary fixture's three-heartbeat response.
+        // Four heartbeats cross the compatibility fixture's three-heartbeat response.
         while (body.split(': keep-alive\n\n').length < 5) {
           const chunk = await reader.read()
           expect(chunk.done).toBe(false)

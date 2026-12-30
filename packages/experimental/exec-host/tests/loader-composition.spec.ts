@@ -4,6 +4,7 @@ import { PassThrough, Writable } from 'node:stream'
 import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { confinedWorkspace } from './fixtures/workspace.ts'
 import { z } from 'zod'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
@@ -1585,9 +1586,7 @@ describe('protocol 1.0 between this host and its daemon', () => {
     const signal = new AbortController().signal
     await expect(ctx.execHosts.capabilities(target(ctx), { signal })).resolves
       .toMatchObject({ sandbox: { runners: ['bwrap'], enforcement: 'full' } })
-    const allowed = join(root!, 'inside.txt')
-    // The workspace's parent exists inside the runner's profile and stays read-only, so writing there is a denial.
-    const denied = join(root!, '..', `${basename(root!)}-denied.txt`)
+    const { workspaceRoot, allowed, denied } = await confinedWorkspace()
     const command = ctx.execHosts.define(async (paths: { allowed: string; denied: string }, env) => {
       const written = await env.exec(['sh', '-c', 'echo confined > "$0"', paths.allowed])
       const refused = await env.exec(['sh', '-c', 'echo x > "$0"', paths.denied])
@@ -1596,7 +1595,7 @@ describe('protocol 1.0 between this host and its daemon', () => {
         refused: `${refused.exitCode === 0 ? 'ok' : 'failed'} ${refused.sandbox?.denied} ${refused.sandbox?.enforcement}`,
       }
     }, { result: z.object({ written: z.string(), refused: z.string() }) })
-    await expect(command(target(ctx), { allowed, denied }, { signal, sandbox: { mode: 'workspace-write', workspaceRoot: root! } }))
+    await expect(command(target(ctx), { allowed, denied }, { signal, sandbox: { mode: 'workspace-write', workspaceRoot } }))
       .resolves.toEqual({ written: '0 false full', refused: 'failed true full' })
     expect(await readFile(allowed, 'utf8')).toBe('confined\n')
     await expect(access(denied)).rejects.toThrow('ENOENT')
