@@ -194,7 +194,7 @@ Automatic CI on this fork runs on Linux. [Fork PR](../.github/workflows/fork-pr.
 
 If attempt 1 or 2 of a master push fails or times out, [CI master retry](../.github/workflows/ci-master-retry.yml) asks GitHub to rerun failed or timed-out jobs and their dependents in the same run. Manual reruns count toward this limit. To check whether a job recovered, compare the same job and shard across attempts of that run.
 
-Each master push has independent checks. [Sandbox](../.github/workflows/sandbox.yml) covers Bubblewrap and Landlock. The [Node Addon System](../.github/workflows/node-addon-system.yml) CI matrix selects Linux x64 and ARM64 when enabled.
+Each master push has independent checks. Automatic CI skips E2E suites. Run [Sandbox](../.github/workflows/sandbox.yml) manually to check Bubblewrap and Landlock. The [Node Addon System](../.github/workflows/node-addon-system.yml) CI matrix selects Linux x64 and ARM64 when enabled.
 
 Windows and macOS jobs are outside the automatic checks. Wine runs only on manual dispatch. Release packaging retains its platform targets.
 

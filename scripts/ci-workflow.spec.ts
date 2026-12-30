@@ -57,11 +57,7 @@ describe('CI workflow', () => {
     const pullRequestTargets = evaluateRunsOn(targets, { github: { event_name: 'pull_request' } })
     if (typeof pullRequestTargets !== 'string') throw new TypeError('CI Python targets must resolve to a string')
     expect(workflowJob(ci, 'all-checks-passed').needs).toContain('node-compat')
-    // The web snapshot shards are the only other matrix: one job, one runner per shard.
-    const webSnapshot = workflowJob(ci, 'node-24-web-snapshot')
-    expect(webSnapshot.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2] } })
-    const webSnapshotShards = isRecord(webSnapshot.strategy) && isRecord(webSnapshot.strategy.matrix)
-      && Array.isArray(webSnapshot.strategy.matrix.shard) ? webSnapshot.strategy.matrix.shard.length : 0
+    expect(ci.jobs).not.toHaveProperty('node-24-web-snapshot')
     // Coverage runs two instrumented file shards as one matrix; its report job
     // starts only after both finish.
     const coverage = workflowJob(ci, 'node-24-coverage')
@@ -96,7 +92,7 @@ describe('CI workflow', () => {
       && Array.isArray(bench.strategy.matrix.include) ? bench.strategy.matrix.include.length : 0
     expect(workflowJob(ci, 'node-24-bench-report').needs).toBe('node-24-bench')
     const ordinaryJobs = Object.entries(ci.jobs)
-      .filter(([name]) => !['node-compat', 'all-checks-passed', 'publisher-isolated', 'node-24-web-snapshot', 'node-24-coverage', 'node-24-coverage-report', 'node-24-bench', 'node-24-bench-report'].includes(name))
+      .filter(([name]) => !['node-compat', 'all-checks-passed', 'publisher-isolated', 'node-24-coverage', 'node-24-coverage-report', 'node-24-bench', 'node-24-bench-report'].includes(name))
     for (const [name, job] of ordinaryJobs) {
       if (!isRecord(job)) throw new TypeError(`${name} must define a job`)
       expect(job).not.toHaveProperty('strategy')
@@ -167,13 +163,12 @@ describe('CI workflow', () => {
     // benchmark report jobs start after them and are not counted.
     const needsBuild = (job: unknown): boolean => isRecord(job) && [job.needs].flat().includes('node-24-build')
     expect(ordinaryJobs.map(([name]) => name)).toContain('node-24-build')
-    expect(needsBuild(webSnapshot)).toBe(true)
     expect(needsBuild(bench)).toBe(true)
     expect(needsBuild(coverage)).toBe(false)
     const afterBuild = ordinaryJobs.filter(([, job]) => needsBuild(job)).length
     const besideBuild = ordinaryJobs.length - afterBuild - 1
     const whileBuilding = besideBuild + 1 + coverageLanes + publisherLanes
-    const onBuildOutput = besideBuild + afterBuild + webSnapshotShards + coverageLanes + benchPhases + publisherLanes
+    const onBuildOutput = besideBuild + afterBuild + coverageLanes + benchPhases + publisherLanes
     const linuxActive = Math.max(whileBuilding, onBuildOutput)
     const beforeSdk = linuxActive + compatibilityLimit + windowsActive + 1
     const afterSdk = linuxActive + compatibilityLimit + windowsActive + Math.max(1, pullRequestTargets.split(',').length)
@@ -226,7 +221,6 @@ describe('CI workflow', () => {
       'node-24-coverage-report',
       'node-24-lint',
       'node-24-typecheck-cross-check',
-      'node-24-web-snapshot',
       'node-compat',
       'publisher-isolated',
       'python-runtime',
@@ -283,7 +277,6 @@ describe('CI workflow', () => {
     for (const [file, name, command] of [
       ['ci.yml', 'node-24-build', 'pnpm run check:ci:build'],
       ['ci.yml', 'node-24-consumers', 'pnpm run check:ci:consumers-prebuilt'],
-      ['ci.yml', 'node-24-web-snapshot', 'pnpm run check:ci:web-snapshot-prebuilt'],
       ['ci-windows.yml', 'windows-build', 'pnpm run check:ci:windows-blocking'],
     ] as const) {
       const job = workflowJob(loadWorkflow('.github/workflows/' + file), name)
@@ -305,27 +298,9 @@ describe('CI workflow', () => {
     expect(scripts.scripts.typecheck).toBe('tsx scripts/build.ts --scope typecheck')
   })
 
-  it('node-24-web-snapshot installs browsers over HTTPS archives while the build output downloads', () => {
-    const jobName = 'node-24-web-snapshot'
-    const job = workflowJob(loadWorkflow('.github/workflows/ci.yml'), jobName)
-    if (!Array.isArray(job.steps)) throw new TypeError(`${jobName} must define steps`)
-    const names = job.steps.map(step => isRecord(step) ? step.name : undefined)
-    const order = ['Install dependencies and prepare bubblewrap', 'Use HTTPS for Ubuntu archives',
-      'Start Playwright browser install', 'Download build output', 'Unpack build output',
-      'Wait for Playwright browsers', 'Run web browser snapshot shard'].map(name => names.indexOf(name))
-    expect(order).not.toContain(-1)
-    expect([...order].sort((a, b) => a - b)).toEqual(order)
-    expect(isRecord(job.env) && 'DSH_CI_PLAYWRIGHT_INSTALL' in job.env).toBe(false)
-    const start: unknown = job.steps.find(step => isRecord(step) && step.name === 'Start Playwright browser install')
-    if (!isRecord(start) || !isRecord(start.env)) throw new TypeError('the Playwright install step must define env')
-    expect(String(start.env.PLAYWRIGHT_INSTALL_MODE)).toContain("&& 'browsers' || 'with-deps'")
-    expect(String(start.run)).toContain('exec playwright install "${deps[@]}" chromium webkit')
-  })
-
-  it('writes the web snapshot shard shares once for every shard', () => {
-    const job = workflowJob(loadWorkflow('.github/workflows/ci.yml'), 'node-24-web-snapshot')
-    expect(job.name).toBe('node 24 / web snapshots ${{ matrix.shard }}/2')
-    expect(job.env).toMatchObject({ DSH_WEB_SNAPSHOT_SHARD: '${{ matrix.shard }}/2', DSH_WEB_SNAPSHOT_SHARD_SHARES: '0.54,0.46' })
+  it.each(['e2e.yml', 'pi-ai-provider-e2e.yml', 'sandbox.yml'])('runs %s only on manual dispatch', (file) => {
+    const workflow = loadWorkflow(`.github/workflows/${file}`)
+    expect(Object.keys(workflow.on as object)).toEqual(['workflow_dispatch'])
   })
 
   it('builds the Linux Office runtime beside the consumer gates and fails on its status', () => {
@@ -418,7 +393,7 @@ describe('CI workflow', () => {
     expect(loadWorkflow('.github/workflows/sandbox.yml').concurrency).toBeUndefined()
   })
 
-  it.each(['e2e.yml', 'release.yml', 'release-vendor.yml', 'node-addon-system.yml'])(
+  it.each(['release.yml', 'release-vendor.yml', 'node-addon-system.yml'])(
     '%s keeps every master push separate from manual and scheduled runs', (file) => {
       const master = 'refs/heads/master'
       const pushes = [101, 102, 103].map(run => scheduling(file, 'push', master, run))
@@ -426,21 +401,19 @@ describe('CI workflow', () => {
       expect(groups.size).toBe(3)
       expect(pushes.every(push => push.cancel === false)).toBe(true)
       expect(groups).not.toContain(scheduling(file, 'workflow_dispatch', master, 104).group)
-      if (file === 'e2e.yml') expect(groups).not.toContain(scheduling(file, 'schedule', master, 105).group)
     },
   )
 
-  it('keeps the latest E2E run per ref outside master pushes', () => {
-    for (const [event, ref] of [['push', 'refs/heads/main'], ['schedule', 'refs/heads/master'], ['workflow_dispatch', 'refs/heads/master']] as const) {
-      const first = scheduling('e2e.yml', event, ref, 101)
-      expect(first.cancel).toBe(true)
-      expect(scheduling('e2e.yml', event, ref, 102)).toEqual(first)
-    }
+  it('supersedes manual E2E runs only on the same ref', () => {
+    const first = scheduling('e2e.yml', 'workflow_dispatch', 'refs/heads/master', 101)
+    expect(first.cancel).toBe(true)
+    expect(scheduling('e2e.yml', 'workflow_dispatch', 'refs/heads/master', 102)).toEqual(first)
+    expect(scheduling('e2e.yml', 'workflow_dispatch', 'refs/heads/next', 103).group).not.toBe(first.group)
   })
 
   it.each([
     'ci.yml', 'ci-windows.yml', 'ci-python.yml', 'build-exe-for-python-sdk.yml',
-    'e2e.yml', 'release.yml', 'release-vendor.yml', 'node-addon-system.yml',
+    'release.yml', 'release-vendor.yml', 'node-addon-system.yml',
   ])('%s supersedes earlier runs of the same PR only', (file) => {
     const caller = file === 'build-exe-for-python-sdk.yml' ? 'CI Python' : undefined
     const first = scheduling(file, 'pull_request', 'refs/pull/42/merge', 101, caller)
@@ -573,7 +546,7 @@ describe('CI workflow', () => {
     }
   })
 
-  it.each(['node-24', 'node-24-coverage', 'node-24-coverage-report', 'node-24-build', 'node-24-typecheck-cross-check', 'node-24-consumers', 'node-24-web-snapshot'])(
+  it.each(['node-24', 'node-24-coverage', 'node-24-coverage-report', 'node-24-build', 'node-24-typecheck-cross-check', 'node-24-consumers'])(
     '%s keeps tool and fixture temporary files under runner cleanup',
     (jobName) => {
       const job = workflowJob(loadWorkflow('.github/workflows/ci.yml'), jobName)
@@ -582,17 +555,9 @@ describe('CI workflow', () => {
         name: 'Use runner-owned temporary storage',
         run: [
           'echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"',
-          ...(jobName === 'node-24-web-snapshot'
-            ? ['echo "PLAYWRIGHT_BROWSERS_PATH=${RUNNER_TEMP%/*}/ms-playwright" >> "$GITHUB_ENV"']
-            : []),
           '',
         ].join('\n'),
       })
-      if (jobName === 'node-24-web-snapshot') {
-        const browserCache: unknown = job.steps.find(step => isRecord(step) && isRecord(step.with)
-          && step.with.path === '${{ env.PLAYWRIGHT_BROWSERS_PATH }}')
-        expect(browserCache).toMatchObject({ uses: 'actions/cache/restore@v6.1.0' })
-      }
       const store: unknown = job.steps.find(step => isRecord(step) && step.name === 'Configure pnpm store path')
       expect(store).toMatchObject({
         run: [
@@ -930,7 +895,7 @@ describe('CI workflow', () => {
     expect(observational?.env).toMatchObject({ DSH_GATE_FAIL_FAST: '' })
   })
 
-  it('limits automatic sandbox and native checks to Linux on the fork', () => {
+  it('limits sandbox and native checks to Linux on the fork', () => {
     const sandbox = loadWorkflow('.github/workflows/sandbox.yml')
     expect(Object.keys(sandbox.jobs as object)).toEqual(['sandbox-e2e'])
     expect(workflowJob(sandbox, 'sandbox-e2e').strategy).toMatchObject({
@@ -1253,7 +1218,6 @@ describe('CI workflow', () => {
       [prWorkflow, 'node-24-build'],
       [prWorkflow, 'node-24-typecheck-cross-check'],
       [prWorkflow, 'node-24-consumers'],
-      [prWorkflow, 'node-24-web-snapshot'],
       [standby, 'serial-linux-selfhosted'],
     ] as const
     for (const [workflow, jobKey] of redirectLanes) {
@@ -1506,7 +1470,6 @@ describe('bubblewrap preparation script', () => {
   const cachedJobs = new Map<string, string | undefined>([
     ['ci.yml:node-24-coverage', hostedOnly],
     ['ci.yml:node-24-consumers', hostedOnly],
-    ['ci.yml:node-24-web-snapshot', hostedOnly],
     ['ci.yml:node-compat', hostedOnly],
     ['e2e.yml:e2e', undefined],
   ])
