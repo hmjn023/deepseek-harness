@@ -34,6 +34,8 @@ export default defineConfig({
     ], configDefaults.exclude),
     // Local and record runs stay serial. CI runs workspace-mutating HMR and
     // dynamic Cordis lifecycle coverage before parallelizing the remaining files.
+    // Real browser state can span several host round trips and a settings reload.
+    expect: { poll: { timeout: 10_000 } },
     testTimeout: 180_000,
     hookTimeout: 120_000,
     fileParallelism: false,
