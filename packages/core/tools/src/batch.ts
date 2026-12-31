@@ -11,7 +11,7 @@ import { TOOL_ABORTED_BEFORE_DISPATCH } from './contracts.ts'
 import type { ToolBatchInput, ToolBatchResult, ToolCallResult } from './registry.ts'
 import { createToolResultMessage, type ToolCallBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
-import type { ToolExecutionInput, ToolExecutionMode, ToolExecutionResult, ToolRunContext } from './contracts.ts'
+import type { ToolExecutionInput, ToolExecutionResult, ToolRunContext } from './contracts.ts'
 import type { ScheduledToolDispatch, ToolExecutionPipeline } from './pipeline.ts'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 
@@ -75,7 +75,7 @@ export async function executeToolBatch(input: ToolBatchInput, pipeline: ToolExec
       const mode = pipeline.executionMode(first.exec).kind
       const group = mode === 'parallel' ? planned.slice(next) : [first]
       const outcome = await runGroup(
-        pipeline, settlement, maxParallelToolCalls ?? DEFAULT_MAX_PARALLEL_TOOL_CALLS, group, mode, signal,
+        pipeline, settlement, maxParallelToolCalls ?? DEFAULT_MAX_PARALLEL_TOOL_CALLS, group, signal,
       )
       next += outcome.consumed
       concluded ||= outcome.concluded
@@ -114,7 +114,6 @@ async function runGroup(
   settlement: BatchSettlement,
   maxParallelToolCalls: number,
   group: PlannedCall[],
-  mode: ToolExecutionMode['kind'],
   signal: AbortSignal,
 ): Promise<GroupOutcome> {
   const slots: (Slot | undefined)[] = group.map(() => undefined)
@@ -183,8 +182,7 @@ async function runGroup(
       // Re-read later modes after ordered commits so registry changes can create a barrier.
       // oxlint-disable-next-line typescript/no-non-null-assertion -- bounded by the loop condition
       const nextCall = group[nextToStart]!
-      if (nextToStart > 0 && mode === 'parallel'
-        && pipeline.executionMode(nextCall.exec).kind !== 'parallel') break
+      if (nextToStart > 0 && pipeline.executionMode(nextCall.exec).kind !== 'parallel') break
       await startCall(nextToStart)
       nextToStart++
       throwSchedulerFailure()

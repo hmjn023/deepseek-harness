@@ -222,7 +222,7 @@ type PropertyMapDestination =
 
 /** Deferred work for stack-safe author-schema compilation. */
 type CompileTask =
-  | { kind: 'value'; input: unknown; path: string; allowRequired: boolean; destination: NodeDestination }
+  | { kind: 'value' | 'property-value'; input: unknown; path: string; destination: NodeDestination }
   | { kind: 'property-map'; input: unknown; path: string; destination: PropertyMapDestination }
   | {
     kind: 'property'
@@ -295,10 +295,9 @@ function runSchemaCompiler(initial: CompileTask): void {
       }
       if (Object.hasOwn(task.property, 'required') && task.property.required === true) task.required.push(task.key)
       tasks.push({
-        kind: 'value',
+        kind: 'property-value',
         input: task.property,
         path: task.path,
-        allowRequired: true,
         destination: { kind: 'property', target: task.properties, key: task.key },
       })
       continue
@@ -333,7 +332,7 @@ function runSchemaCompiler(initial: CompileTask): void {
     if (!isJsonSchemaRecord(input)) authorError(`${path} must be a value schema object`)
     if (seen.has(input)) authorError(`${path} is circular`)
     seen.add(input)
-    const authorKeys = [...ANNOTATION_KEYS, ...(task.allowRequired ? ['required'] : [])]
+    const authorKeys = [...ANNOTATION_KEYS, ...(task.kind === 'value' ? [] : ['required'])]
     const node: JsonSchemaNode = {}
     assignCompiledNode(task.destination, node)
     tasks.push({ kind: 'leave', input })
@@ -350,7 +349,6 @@ function runSchemaCompiler(initial: CompileTask): void {
           kind: 'value',
           input: input.oneOf[index],
           path: `${path}.oneOf[${index}]`,
-          allowRequired: false,
           destination: { kind: 'one-of', target: branches, index },
         })
       }
@@ -389,7 +387,6 @@ function runSchemaCompiler(initial: CompileTask): void {
             kind: 'value',
             input: input.items,
             path: `${path}.items`,
-            allowRequired: false,
             destination: { kind: 'item', target: node },
           })
         }
@@ -425,7 +422,7 @@ function compilePropertyMap(input: unknown, path: string): CompiledPropertyMap {
 /** Compile one author node without applying any consumer root restriction. */
 function compileValueSchema(input: unknown, path: string): JsonSchemaNode {
   const holder: CompileRoot<JsonSchemaNode> = {}
-  runSchemaCompiler({ kind: 'value', input, path, allowRequired: false, destination: { kind: 'root', holder } })
+  runSchemaCompiler({ kind: 'value', input, path, destination: { kind: 'root', holder } })
   /* v8 ignore next -- the root task assigns before scheduling any descendants. */
   return holder.value ?? authorError(`${path} did not compile`)
 }

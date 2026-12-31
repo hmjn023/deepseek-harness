@@ -67,6 +67,19 @@ function compactionRequest(startSeq: number): Extract<RequestView, { purpose: 'c
 }
 
 describe('TrajectorySnapshotBuilder', () => {
+  it('inherits a session snapshot without inventing a prompt change', () => {
+    const prompt = { config: { provider: 'test', model: 'test' }, system: 'existing prompt', tools: [] }
+    const snapshot = new TrajectorySnapshotBuilder().replace({ nodes: [
+      contribution('header', 2, {
+        kind: 'request-header',
+        header: { seq: 2, time: 2, prompt, location: { kind: 'session' } },
+      }),
+      contribution('request', 3, { kind: 'assistant', partial: null, request: assistantRequest(3, 1) }),
+    ] })
+    expect(snapshot.requests[0]).toMatchObject({ prompt, requestConfig: prompt.config })
+    expect(snapshot.requests[0]).not.toHaveProperty('promptChange')
+  })
+
   it('inherits one request header across requests without repeating its prompt change', () => {
     const prompt = {
       config: { provider: 'test', model: 'test' },

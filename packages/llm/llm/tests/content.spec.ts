@@ -117,6 +117,11 @@ describe('requiredImageOffload', () => {
   const bytesOf = (block: Extract<ContentBlock, { type: 'image' }>): number => block.attachment.bytes
   const raw = { representation: 'raw' as const }
 
+  it('ignores the byte quantum when only the image count is bounded', () => {
+    const budget = { ...raw, maxImages: 2, byteQuantum: 0 }
+    expect(requiredImageOffload(request([4, 4, 4]), budget, bytesOf)).toBe(1)
+  })
+
   it('removes nothing under unbounded budgets and whole quanta past them', () => {
     const lengths = [4, 4, 4, 4]
     expect(requiredImageOffload(request(lengths), raw, bytesOf)).toBe(0)

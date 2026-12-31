@@ -38,7 +38,7 @@ interface StepHeaders {
   /** Latest full request snapshot in the step. */
   latest: TrajectoryRequestHeaderState
   /** Latest actual prompt change in the step, retained across a later series snapshot. */
-  change?: RequestPromptChange
+  change: RequestPromptChange | undefined
 }
 
 function headerFor(
@@ -48,10 +48,7 @@ function headerFor(
 ): StepHeaders | undefined {
   return headersByStep.get(stepKey(request.turn, request.step))
     ?? (previous !== undefined && previous.seq < request.startSeq
-      ? {
-        latest: previous,
-        ...(previous.change === undefined ? {} : { change: previous.change }),
-      }
+      ? { latest: previous, change: previous.change }
       : undefined)
 }
 
@@ -194,9 +191,7 @@ export class TrajectorySnapshotBuilder implements ConversationViewBuilder<
       const previous = headersByStep.get(key)
       headersByStep.set(key, {
         latest: contribution.data.header,
-        ...(contribution.data.header.change !== undefined
-          ? { change: contribution.data.header.change }
-          : previous?.change === undefined ? {} : { change: previous.change }),
+        change: contribution.data.header.change ?? previous?.change,
       })
     }
     const representedPrompts = new Set(this.contributions.flatMap(node =>

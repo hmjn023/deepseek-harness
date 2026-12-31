@@ -6,7 +6,7 @@ import type { RuntimeCallArgument, RuntimeCompletion, RuntimeRemoteObject } from
 import type { RuntimeExecutionContext } from '../../../../shared/cdp/operations.ts'
 import type { RuntimeBackend } from '../../../../shared/cdp/realm.ts'
 import { cdpError, respondToCdpRequest, type CdpRequest, type CdpTransport } from '../../protocol.ts'
-import type { InspectorRealmSession } from '../../../inspection/realm.ts'
+import type { InspectorRealmContext, InspectorRealmSession } from '../../../inspection/realm.ts'
 import type { InspectorRealmSessionEvent, InspectorRealmSessionSet } from '../../realm-sessions.ts'
 import {
   parseAwaitPromise,
@@ -25,7 +25,7 @@ import type { RuntimeObjectRoute } from './object-table.ts'
 /** Runtime router layered over the common per-connection realm sessions. */
 export class RuntimeDomainSession {
   private readonly objects: RuntimeObjectTable
-  private readonly announcedContexts = new Set<number>()
+  private readonly announcedContexts = new Map<InspectorRealmId, Extract<InspectorRealmContext, { kind: 'synthetic' }>>()
   private readonly consoleDisposers = new Map<InspectorRealmId, () => void>()
   private readonly unsubscribeRealms: () => void
   private enabled = false
@@ -433,8 +433,8 @@ export class RuntimeDomainSession {
   }
 
   private announce(realm: InspectorRealmSession): void {
-    if (!this.enabled || realm.context.kind !== 'synthetic' || this.announcedContexts.has(realm.context.id)) return
-    this.announcedContexts.add(realm.context.id)
+    if (!this.enabled || realm.context.kind !== 'synthetic' || this.announcedContexts.has(realm.descriptor.realmId)) return
+    this.announcedContexts.set(realm.descriptor.realmId, realm.context)
     this.transport.send({
       method: 'Runtime.executionContextCreated',
       params: {
@@ -450,12 +450,14 @@ export class RuntimeDomainSession {
   }
 
   private destroy(realm: InspectorRealmSession): void {
-    if (realm.context.kind !== 'synthetic' || !this.announcedContexts.delete(realm.context.id)) return
+    const context = this.announcedContexts.get(realm.descriptor.realmId)
+    if (context === undefined) return
+    this.announcedContexts.delete(realm.descriptor.realmId)
     this.transport.send({
       method: 'Runtime.executionContextDestroyed',
       params: {
-        executionContextId: realm.context.id,
-        executionContextUniqueId: realm.context.uniqueId,
+        executionContextId: context.id,
+        executionContextUniqueId: context.uniqueId,
       },
     })
   }

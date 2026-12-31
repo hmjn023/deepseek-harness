@@ -487,9 +487,12 @@ void [strictParsed, normalInput, wrongInput, output, value, wrongResult, wrongOu
 `)
   })
 
-  it('keeps overlapping-union input parsers and source docs when JSON Schema projection is unsupported', async () => {
+  it.each([
+    { type: '{ first: string } | { second: string }', titles: [{ first: 'a' }, { second: 'b' }] },
+    { type: "{ kind: 'text' } | { kind: string }", titles: [{ kind: 'text' }, { kind: 'other' }] },
+  ])('keeps parsers and docs when JSON Schema cannot project $type', async ({ type, titles }) => {
     const root = fixture()
-    editFile(root, 'packages/remote/src/types.ts', source => source.replace('readonly title: string', 'readonly title: { first: string } | { second: string }'))
+    editFile(root, 'packages/remote/src/types.ts', source => source.replace('readonly title: string', `readonly title: ${type}`))
     const [artifact] = new WorkspaceTypertGenerator(root).generate()
     const generated = await executable(artifact!.remote!.js)
     const method = generated.TYPERT_REMOTE.methods['goals/create']!
@@ -498,7 +501,7 @@ void [strictParsed, normalInput, wrongInput, output, value, wrongResult, wrongOu
     for (const view of [method.input(), method.input({ strict: true })]) {
       expect(view.jsonSchema).toBeUndefined()
       expect(view.jsonSchemaError).toContain('selected union branches overlap')
-      for (const title of [{ first: 'a' }, { second: 'b' }]) {
+      for (const title of titles) {
         const input = { agentId: 'agent', request: { title } }
         expect(view.create().parse(input)).toEqual(input)
         expect(method.parameters[1]!.codec.create().parse(input.request)).toEqual(input.request)
