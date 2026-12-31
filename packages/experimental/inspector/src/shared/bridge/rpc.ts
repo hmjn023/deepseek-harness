@@ -1,8 +1,9 @@
 /** Shared Host/Client owner of correlated non-CDP query requests. */
 
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { StallProfileSummary } from '../stalls.ts'
 import { isStallProfilesSnapshotEnvelope, parseStallProfilesSnapshotFrame, stallFrameByteLength, type StallProfilesWatchFrame, type StallProfilesAckFrame } from './messages/query/stalls.ts'
-import { inspectorId, type InspectorSourceGeneration, type InspectorSourceId } from './ids.ts'
+import type { InspectorSourceGeneration, InspectorSourceId } from './ids.ts'
 import { jsonByteLength, type InspectorJsonValue } from '../json.ts'
 import { INSPECTOR_PROTOCOL_VERSION } from './version.ts'
 import type {
@@ -104,7 +105,7 @@ export class InspectorQueryConnection implements InspectorQueryRequester {
     if (this.closed || active === undefined) {
       return Promise.reject(new Error('Inspector query transport is not connected'))
     }
-    const requestId = inspectorId<'InspectorQueryRequestId'>(`query-${String(++this.nextRequestId)}`, 'requestId')
+    const requestId = brandString<InspectorQueryRequestId>(`query-${String(++this.nextRequestId)}`)
     const frame: InspectorQueryRequestFrame = {
       v: INSPECTOR_PROTOCOL_VERSION,
       t: 'query/request',

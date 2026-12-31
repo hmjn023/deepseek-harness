@@ -350,6 +350,15 @@ it('publishes CDP contexts, stall entries and incremental Cordis children on the
     expect(send).toHaveBeenCalledWith({
       method: 'Runtime.executionContextCreated', params: { context: expect.objectContaining({ id: -1 }) },
     })
+    session.receive({ id: 10, method: 'DOM.getOuterHTML', params: { nodeId: 1 } })
+    session.receive({ id: 11, method: 'Debugger.searchInContent', params: { scriptId: 'client:1' } })
+    await new Promise<void>(resolve => setImmediate(resolve))
+    expect(send).toHaveBeenCalledWith({
+      id: 10, result: { outerHTML: '<#document>\n  <host />\n  <clients />\n</#document>' },
+    })
+    expect(send).toHaveBeenCalledWith({
+      id: 11, error: { code: -32000, message: 'Debugger.searchInContent requires scriptId and query' },
+    })
     session.receive({ id: 6, method: 'DOM.requestChildNodes', params: { nodeId: 1, depth: 2 } })
     await new Promise<void>(resolve => setImmediate(resolve))
     expect(send).toHaveBeenCalledWith({ method: 'DOM.setChildNodes', params: expect.objectContaining({ parentId: 3 }) })

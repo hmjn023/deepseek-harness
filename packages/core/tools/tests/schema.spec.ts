@@ -57,6 +57,12 @@ describe('the unified author schema DSL', () => {
     })
   })
 
+  it('reports the branch index for a property-only constraint inside oneOf', () => {
+    const schema: unknown = { oneOf: [{ type: 'null' }, { type: 'string', required: true }] }
+    expect(() => valueSchemaSpecToJsonSchema(schema as ValueSchemaSpec))
+      .toThrow('schema.oneOf[1].required is not supported by the value schema DSL')
+  })
+
   it('rejects runtime-forged author forms rather than compiling them lossily', () => {
     for (const schema of [
       { type: 'object' },

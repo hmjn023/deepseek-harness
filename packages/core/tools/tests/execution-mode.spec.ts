@@ -34,6 +34,38 @@ function exec(name: string, args: unknown): ToolExecutionInput {
 }
 
 describe('ToolExecutionPipeline.executionMode', () => {
+  it('drains parallel work before an exclusive call and resumes only after it completes', async () => {
+    const ctx = await setup()
+    const events: string[] = []
+    const names = ['read', 'list', 'write', 'check']
+    try {
+      for (const name of names) {
+        ctx.tools.register(defineContentToolFixture({
+          name,
+          description: name,
+          parameters: {},
+          isConcurrencySafe: () => name !== 'write',
+          async execute() {
+            events.push('start ' + name)
+            await new Promise<void>(resolve => setImmediate(resolve))
+            events.push('end ' + name)
+            return []
+          },
+        }))
+      }
+      await ctx.tools.execute({
+        signal: testToolSignal,
+        calls: names.map(name => ({ type: 'tool-call', id: brandString<ToolCallId>(name), name, arguments: '{}' })),
+      })
+      expect(events).toEqual([
+        'start read', 'start list', 'end read', 'end list',
+        'start write', 'end write', 'start check', 'end check',
+      ])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('returns parallel only for an explicit true classifier', async () => {
     const ctx = await setup()
     ctx.tools.register(defineContentToolFixture({

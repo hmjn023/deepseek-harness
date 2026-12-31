@@ -83,7 +83,7 @@ function walkJsonValue(value: unknown, detach: boolean): JsonValue | true | unde
   const ancestors = new Set<object>()
   let root: JsonValue | undefined
   let parent: JsonWalkFrame | undefined
-  const assign = (item: JsonValue): void => {
+  const assign = <T extends JsonValue>(item: T): T => {
     if (parent === undefined) {
       if (detach) root = item
     } else if (parent.kind === 'array') {
@@ -96,6 +96,7 @@ function walkJsonValue(value: unknown, detach: boolean): JsonValue | true | unde
         writable: true,
       })
     }
+    return item
   }
 
   const frames: JsonWalkFrame[] = []
@@ -115,8 +116,7 @@ function walkJsonValue(value: unknown, detach: boolean): JsonValue | true | unde
         if (!hasPlainArrayPrototype(current)) return undefined
         const length = current.length
         if (Reflect.ownKeys(current).length !== length + 1) return undefined
-        const target = detach ? [] as JsonValue[] : undefined
-        if (target !== undefined) assign(target)
+        const target = detach ? assign([] as JsonValue[]) : undefined
         let indices: number[] | undefined
         if (!Number.isInteger(length)) {
           // Capture indices with one subtraction for fractional or coercible Proxy lengths.
@@ -128,8 +128,7 @@ function walkJsonValue(value: unknown, detach: boolean): JsonValue | true | unde
         if (!hasPlainObjectPrototype(current)) return undefined
         const keys = enumerableStringKeys(current)
         if (keys === undefined) return undefined
-        const target = detach ? {} as { [key: string]: JsonValue } : undefined
-        if (target !== undefined) assign(target)
+        const target = detach ? assign({} as { [key: string]: JsonValue }) : undefined
         frames.push({ kind: 'object', source: current as Record<string, unknown>, keys, index: 0, key: '', target })
       }
       ancestors.add(current)

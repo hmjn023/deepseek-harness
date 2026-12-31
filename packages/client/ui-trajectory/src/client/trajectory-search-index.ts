@@ -41,11 +41,7 @@ function recordSources(
   group: string,
   cell: TrajectoryCellProps,
 ): readonly string[] {
-  const blocks = [
-    ...(cell.sourceBlocks ?? []),
-    ...(cell.outputBlocks ?? []),
-  ]
-  return [
+  const sources = [
     turn === null ? 'between turns' : `turn ${turn}`,
     group,
     cell.kind,
@@ -59,18 +55,20 @@ function recordSources(
     cell.result ?? '',
     cell.resultPreviewMarkdown ?? '',
     cell.callId ?? '',
-    ...blocks.flatMap(block => [
-      block.type,
-      block.content,
-      block.callId ?? '',
-      block.toolName ?? '',
-      block.attachment?.name ?? '',
-    ]),
+  ]
+  for (const blocks of [cell.sourceBlocks, cell.outputBlocks]) {
+    if (blocks === undefined) continue
+    for (const block of blocks) {
+      sources.push(block.type, block.content, block.callId ?? '', block.toolName ?? '', block.attachment?.name ?? '')
+    }
+  }
+  sources.push(
     searchableJson(cell.messageSource),
     searchableJson(cell.promptDetail),
     searchableJson(cell.previousPromptDetail),
     searchableJson(cell.promptMessageDetail),
-  ]
+  )
+  return sources
 }
 
 /** Session-view-local index that reparses Markdown only when one record's source changes. */

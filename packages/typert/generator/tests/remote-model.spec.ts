@@ -861,6 +861,11 @@ export interface BoxPayload {
       message: 'RemoteScope\\(\\) options must use named values',
     },
     {
+      name: 'a non-literal Remote Scope key',
+      decorator: "@RemoteScope('agent'.trim())\n  rename(",
+      message: 'RemoteScope\\(\\) key must be a string literal',
+    },
+    {
       name: 'an untransportable Remote Scope export name',
       decorator: "@RemoteScope('agent', 'rename goal')\n  rename(",
       message: 'RemoteScope\\(\\) name must be a string literal containing only RPC endpoint segment characters',
@@ -1090,6 +1095,44 @@ export interface ClientMarker {
     editFile(root, 'packages/remote/src/index.ts', edit)
 
     expect(() => analyzeRemote(root, false)).toThrow(new RegExp(message))
+  })
+
+  it('rejects two lookup keys for the same host type', () => {
+    const root = copyFixture()
+    editFile(root, 'packages/domain/src/index.ts', source => source.replace(
+      'agent: TypertLookup<Agent, AgentId>',
+      'agent: TypertLookup<Agent, AgentId>\n    other: TypertLookup<Agent, AgentId>',
+    ))
+
+    expect(() => analyzeRemote(root)).toThrow('Host type Agent has more than one Typert lookup')
+  })
+
+  it('rejects a context map entry with an unwrapped wire type', () => {
+    const root = copyFixture()
+    editFile(root, 'packages/domain/src/index.ts', source => source.replace('TypertContext<AgentId>', 'AgentId'))
+
+    expect(() => analyzeRemote(root)).toThrow('TypertContextMap values must be TypertContext<Wire>')
+  })
+
+  it('rejects an unnamed recursive union in a Remote request', () => {
+    const root = copyFixture()
+    editFile(root, 'packages/remote/src/types.ts', source => source.replace(
+      'readonly title: string',
+      "readonly title: string | { children: CreateGoalRequest['title'][] }",
+    ))
+
+    expect(() => analyzeRemote(root)).toThrow('Remote codec contains an unnamed recursive type')
+  })
+
+  it('recognizes stream wrappers from a platform-specific TypeScript library', () => {
+    const root = copyFixture()
+    const lib = 'node_modules/@typescript/typescript-linux-x64/lib'
+    mkdirSync(join(root, lib), { recursive: true })
+    writeFileSync(join(root, lib, 'lib.es2018.asynciterable.d.ts'), 'export interface AsyncIterable<T> extends globalThis.AsyncIterable<T> {}\n')
+    editFile(root, 'packages/remote/src/index.ts', source =>
+      `import type { AsyncIterable } from '../../../${lib}/lib.es2018.asynciterable.js'\n${source}`)
+
+    expect(remotePackage(root).invocations).toContainEqual(expect.objectContaining({ mode: 'stream' }))
   })
 
   it('rejects a workspace class parameter without a lookup declaration', () => {

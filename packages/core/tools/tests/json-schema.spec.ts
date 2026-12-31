@@ -230,6 +230,17 @@ describe('the enforced raw JSON Schema subset', () => {
       .toEqual(['schema.default annotation must be lossless JSON data'])
   })
 
+  it('accepts null-prototype records but rejects arrays with a detached Array.prototype', () => {
+    const schema: unknown = runInNewContext(`({
+      __proto__: null, type: 'object', properties: { id: { type: 'string' } }, required: ['id'],
+    })`)
+    expect(assertedObject(schema).required).toEqual(['id'])
+
+    const required: unknown = runInNewContext("Object.setPrototypeOf(Array.prototype, null); ['id']")
+    expect(violationsOf({ type: 'object', properties: { id: { type: 'string' } }, required }))
+      .toEqual(['schema.required must be an array of strings'])
+  })
+
   it('accepts lossless annotation containers from another JavaScript realm', () => {
     const schema: unknown = runInNewContext(`({
       type: 'object',

@@ -95,9 +95,13 @@ function hasIntrinsicConstructor(prototype: object, name: 'Array' | 'Object'): b
   }
 }
 
-/** Whether a candidate is one realm's intrinsic `Object.prototype`. */
-function isIntrinsicObjectPrototype(value: object): boolean {
-  return Object.getPrototypeOf(value) === null && hasIntrinsicConstructor(value, 'Object')
+/** Records may have no prototype, but Array.prototype must inherit Object.prototype. */
+function hasPlainObjectPrototype(value: object, allowNull: boolean): boolean {
+  const prototype: unknown = Object.getPrototypeOf(value)
+  if (prototype === null) return allowNull
+  return typeof prototype === 'object'
+    && Object.getPrototypeOf(prototype) === null
+    && hasIntrinsicConstructor(prototype, 'Object')
 }
 
 /**
@@ -109,9 +113,7 @@ function isIntrinsicObjectPrototype(value: object): boolean {
 export function isPlainJsonRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   try {
-    const prototype: unknown = Object.getPrototypeOf(value)
-    return prototype === null
-      || typeof prototype === 'object' && isIntrinsicObjectPrototype(prototype)
+    return hasPlainObjectPrototype(value, true)
   } catch {
     return false
   }
@@ -121,10 +123,7 @@ export function isPlainJsonRecord(value: unknown): value is Record<string, unkno
 function hasPlainArrayPrototype(value: unknown[]): boolean {
   const prototype: unknown = Object.getPrototypeOf(value)
   if (!Array.isArray(prototype) || !hasIntrinsicConstructor(prototype, 'Array')) return false
-  const objectPrototype: unknown = Object.getPrototypeOf(prototype)
-  return typeof objectPrototype === 'object'
-    && objectPrototype !== null
-    && isIntrinsicObjectPrototype(objectPrototype)
+  return hasPlainObjectPrototype(prototype, false)
 }
 /* jscpd:ignore-end */
 

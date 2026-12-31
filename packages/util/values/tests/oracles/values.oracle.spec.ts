@@ -17,6 +17,15 @@ function model([initial, left, next]: Writes) {
   return { copy, source: next, valid: true, equalBefore: true, equalAfter: initial === left && initial === next }
 }
 
+it('validates nested arrays without modifying the source and detaches empty containers', () => {
+  const source = Object.freeze([Object.freeze([]), Object.freeze({})])
+  expect(isJsonValue(source)).toBe(true)
+  const copy = snapshotJsonValue(source)
+  expect(copy).toStrictEqual([[], {}])
+  expect(copy?.[0]).not.toBe(source[0])
+  expect(copy?.[1]).not.toBe(source[1])
+})
+
 oracleProperty<Writes, ReturnType<typeof model>>({
   id: 'values-json-detach',
   owns: ['packages/util/values/src/index.ts'],

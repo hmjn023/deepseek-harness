@@ -139,11 +139,13 @@ describe('Inspector query protocol', () => {
 
     const first = connection.request({ op: 'cordis-tree/get' })
     const firstFrame = sent.at(-1)!
+    expect(firstFrame.requestId).toBe('query-1')
     expect(connection.receive(successResponse(firstFrame.requestId, runtimeTree()))).toBe(true)
     await expect(first).resolves.toEqual({ op: 'cordis-tree/get', tree: runtimeTree() })
 
     const stale = connection.request({ op: 'cordis-tree/get' })
     const staleFrame = sent.at(-1)!
+    expect(staleFrame.requestId).toBe('query-2')
     expect(connection.receive({
       ...successResponse(staleFrame.requestId, runtimeTree()),
       generation: generation('generation-old'),
