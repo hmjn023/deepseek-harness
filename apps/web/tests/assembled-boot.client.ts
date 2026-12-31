@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
+import { CLIENT_CHUNK_FILE } from '@deepseek-ai/dsh-client-modules/src/chunks.ts'
 import { bootInjections, orderByModuleGraph } from '@deepseek-ai/dsh-client-modules/src/boot-graph.ts'
 import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@deepseek-ai/dsh-client-modules/client'
 import type { RemoteMock } from '@deepseek-ai/dsh-remote-mock'
@@ -170,6 +171,17 @@ function bundleTable(graph: WebBootGraph, plugins: readonly AssembledPlugin[]): 
     plugin.url,
     readFileSync(plugin.bundlePath, 'utf8'),
   ]))
+  // Providers such as ui-solid register their modules in sibling chunks. Serve those
+  // through the production loader so the renderer and compiled views share one owner graph.
+  for (const plugin of plugins) {
+    if (!plugin.immediately || !graph.entries.some(entry => entry.id === plugin.id)) continue
+    const cwd = dirname(plugin.bundlePath)
+    for (const file of globSync('client.*.js', { cwd })) {
+      if (CLIENT_CHUNK_FILE.test(file)) {
+        bundles.set(`plugins/${plugin.id}/${file}?rev=${plugin.rev}`, readFileSync(join(cwd, file), 'utf8'))
+      }
+    }
+  }
   for (const batch of graph.batches) {
     bundles.set(batch.url, batch.entries.map((id) => {
       // The test React provider row has no bundle: its registration is already queued when the batch runs.

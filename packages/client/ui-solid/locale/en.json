@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Solid runtime",
+    "description": "Provides Solid and its DOM renderer to browser plugins."
+  }
+}

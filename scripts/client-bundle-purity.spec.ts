@@ -453,6 +453,8 @@ describe('client bundle purity gate', () => {
     expect(resolveId('@deepseek-ai/dsh-client-ui-slots')).toBeNull()
     expect(resolveId('@deepseek-ai/dsh-client-ui-primitives')).toBeNull()
     expect(resolveId('react')).toBeNull()
+    expect(resolveId('@deepseek-ai/dsh-client-ui-primitives/src/client/Switch.module.css')).toBeNull()
+    expect(() => resolveId('@deepseek-ai/dsh-client-ui-primitives/src/client/Switch.tsx')).toThrow(/purity/)
     expect(resolveId('zod')).toBeNull()
   })
 

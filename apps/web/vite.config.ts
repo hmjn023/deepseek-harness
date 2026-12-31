@@ -6,7 +6,7 @@ import type { Plugin } from 'vite'
 import { clientBuildEnvironmentDefines } from '../../scripts/client-build-environment.ts'
 import { productWebBundleIsolation } from './product-isolation.ts'
 import { katexWoff2Fonts } from './katex-fonts.ts'
-import { rejectShellReact } from './reject-react.ts'
+import { rejectShellRenderers } from './reject-react.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const STANDALONE_ERROR = 'apps/web is not a standalone application: bare Vite cannot inject window.__DSH_BOOT__. '
@@ -105,8 +105,7 @@ function emitPreviewPage(): Plugin {
  * workspace code) stays in the default `index` chunk, so editing shell code
  * re-hashes only index and returning clients keep the cached vendor chunk.
  *
- * No member imports React: `rejectShellReact` fails the build on any `react`
- * or `react-dom` import.
+ * The shell receives React and Solid through the Client module table.
  */
 const VENDOR_PACKAGES: ReadonlySet<string> = new Set([
   // math
@@ -163,10 +162,8 @@ export default defineConfig({
   // directory, and the served index resolves identically from the site root.
   base: './',
   plugins: [
-    // React reaches the page only through the module table, from the ui-react
-    // Client row; a `react` or `react-dom` import anywhere in the shell graph
-    // fails the build.
-    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), rejectShellReact(), emitPreviewPage(),
+    // Keep the shared React and Solid runtimes out of the shell.
+    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), rejectShellRenderers(), emitPreviewPage(),
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
@@ -222,8 +219,8 @@ export default defineConfig({
     },
   },
   worker: {
-    // Worker bundles take their own plugin list; the React rule covers them too.
-    plugins: () => [rejectShellReact()],
+    // Worker bundles take their own plugin list; the renderer rule covers them too.
+    plugins: () => [rejectShellRenderers()],
     // The preview worker rides dist/preview/ with the rest of that surface.
     rolldownOptions: { output: { entryFileNames: 'preview/[name]-[hash].js' } },
   },

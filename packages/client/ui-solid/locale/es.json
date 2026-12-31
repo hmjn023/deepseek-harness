@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Entorno de ejecución de Solid",
+    "description": "Proporciona Solid y su renderizador DOM a los complementos del navegador."
+  }
+}

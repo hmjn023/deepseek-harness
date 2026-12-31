@@ -17,6 +17,8 @@ import type {
   StandardSourceBinding, StoredFactory,
   StoreDecl, StoreFactory, StoredEntry, StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { solidLeaf } from './solid-leaf.ts'
+import { bindSolidSelector } from './solid-selector.ts'
 import { SlotAssemblyError } from './errors.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -131,6 +133,12 @@ interface EntryFiber {
 
 /** cordis Service layer of the slot system; see the module doc for the split with SlotCore. */
 export class SlotRegistry extends Service {
+  /** Solid leaf bindings for Slot registration during the renderer migration. */
+  readonly solid: {
+    readonly leaf: typeof solidLeaf
+    readonly selector: typeof bindSolidSelector
+  } = { leaf: solidLeaf, selector: bindSolidSelector }
+
   private readonly _core = new SlotCore()
   /** Store-instance axis: handle -> mounted scope, refcount, resolved instances. */
   private readonly _stores = new Map<EngineStoreHandle, StoreAxisRecord>()

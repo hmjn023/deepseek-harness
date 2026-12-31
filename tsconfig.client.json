@@ -86,6 +86,7 @@
     { "path": "./packages/compaction/compaction/tsconfig.client.json" },
     { "path": "./packages/client/store" },
     { "path": "./packages/client/ui-react" },
+    { "path": "./packages/client/ui-solid" },
     { "path": "./packages/client/ui-slots" },
     { "path": "./packages/client/ui-attachment" },
     { "path": "./packages/client/ui-primitives" },

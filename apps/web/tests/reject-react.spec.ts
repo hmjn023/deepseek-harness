@@ -35,6 +35,11 @@ it.each(['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'])('reject
     .rejects.toThrow(new RegExp(`web shell: \\S+/entry\\.js imports "${specifier}"\\. The @deepseek-ai/dsh-client-ui-react Client row supplies React`, 'u'))
 })
 
+it.each(['solid-js', 'solid-js/internal', '@solidjs/web', '@solidjs/signals'])('rejects a shell entry that imports %s', async (specifier) => {
+  await expect(bundleShell({ 'entry.js': `import ${JSON.stringify(specifier)}\n` }))
+    .rejects.toThrow('The @deepseek-ai/dsh-client-ui-solid Client row supplies Solid')
+})
+
 it('names the dependency that imports React when the entry reaches it indirectly', async () => {
   await expect(bundleShell({ 'entry.js': 'import \'./dependency.js\'\n', 'dependency.js': 'import \'react\'\n' }))
     .rejects.toThrow(/web shell: \S+\/dependency\.js imports "react"\./u)

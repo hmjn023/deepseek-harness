@@ -227,6 +227,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-client-ui-code-viewer': ['lib/client.*.js'],
   '@deepseek-ai/dsh-client-ui-primitives': ['lib/client.*.js'],
   // The providing row publishes one chunk file per module id its entry registration provides.
+  '@deepseek-ai/dsh-client-ui-solid': ['lib/client.*.js'],
   '@deepseek-ai/dsh-client-ui-react': ['lib/client.*.js'],
   '@deepseek-ai/dsh-client-ui-sidebar-documentpreview': ['lib/client.*.js'],
   '@deepseek-ai/dsh-client-ui-sidebar-terminal': ['lib/client.*.js'],

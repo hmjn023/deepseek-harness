@@ -50,15 +50,15 @@ Client code may statically read `process.env.DSH_CLIENT_*` (public artifact cont
 
 ## Shared modules and the module graph
 
-[`web/src/platform.ts`](web/src/platform.ts) centralizes `PLATFORM_MODULES` (Cordis, Zod, and `client/store` seeded by the shell; React, React DOM, and TanStack Virtual provided by `ui-react`; and `ui-slots`, `ui-primitives`, `ui-dockkit` resolved by package name) and `PRELOADED_CLIENT_EXTERNALS` (empty unless a dynamic row's factory must arrive before shell boot).
+[`web/src/platform.ts`](web/src/platform.ts) centralizes `PLATFORM_MODULES` (Cordis, Zod, and `client/store` seeded by the shell; React, React DOM, and TanStack Virtual provided by `ui-react`, `solid-js` and `@solidjs/web` by `ui-solid`, and `ui-slots`, `ui-primitives`, `ui-dockkit` resolved by package name) and `PRELOADED_CLIENT_EXTERNALS` (empty unless a dynamic row's factory must arrive before shell boot).
 
 1. **Implicit baseline externals:** omit `PLATFORM_MODULES` entries from `dsh.client.external`.
 2. **Scoped `dsh.client.external`:** for infrastructure, transport, or generated assemblies. Feature plugins may request `packages/api/` rows or the exact `/client` entry of a Service Definition they extend. The latter must use `/client` even though ordinary requests also cover that suffix.
 3. **Silence means private copy:** non-baseline third-party libraries may be bundled privately; `import type` creates no module request.
-4. **Supplier forms:** a request resolves to a dynamic row id, a shell static key, or an id listed in `provides` of an `immediately` bundle's entry registration. `provides` is restricted to `ui-react` — feature plugins never provide module ids, and there is no `dsh.client.provide` manifest field.
+4. **Supplier forms:** requests resolve to dynamic row ids, shell static keys, or ids listed in an `immediately` entry registration’s `provides`. Only `ui-react` and `ui-solid` provide module ids. Feature plugins cannot provide ids. There is no `dsh.client.provide` manifest field.
 5. **Dual-side validation:** the build preset rejects undeclared workspace value imports; [`verify-client-packages`](../../scripts/verify-client-packages.ts) rejects malformed/redundant requests, missing suppliers, sync cycles, and misconfigured platform modules; the shell rejects `react`/`react-dom` imports ([`reject-react.ts`](../../apps/web/reject-react.ts)).
 6. **Package-local chunks:** source `import()` splits chunks whose synchronous inter-chunk requires appear in registration `deps` (prefetched together; entry-required chunks merge into the entry). Chunks must not import the package entry, and `deps` never crosses packages.
-7. **`provides` preset option:** `clientBundle(dir, libEntry, { provides: { '<id>': 'src/client/<file>.ts' } })` emits per-id chunks for `immediately: true` packages only (`ui-react` is the sole user).
+7. **`provides` preset option:** `clientBundle(dir, libEntry, { provides: { '<id>': 'src/client/<file>.ts' } })` emits per-id chunks for `immediately: true` packages only (`ui-react` and `ui-solid`).
 
 <a id="hand-written-package-roots"></a>
 ### Hand-written package roots

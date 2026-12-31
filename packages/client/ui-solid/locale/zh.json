@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Solid 运行时",
+    "description": "为浏览器插件提供 Solid 及其 DOM 渲染器。"
+  }
+}

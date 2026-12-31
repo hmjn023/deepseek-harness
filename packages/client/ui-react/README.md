@@ -58,7 +58,7 @@ A plugin package that imports one of these modules lists the official npm packag
 
 ### Providing is restricted to this row's tier
 
-[Provided module ids](../modules/README.md#provided-module-ids) are a restricted mechanism of the Client module system, and this package is its only user. A consumer requires a provided id synchronously and names no supplier, so only a package of the `immediately` tier, whose script runs before any other bundle is imported, may provide. The Client build preset rejects the `provides` option for any other package, and the module system rejects the registration of any other row. The mechanism is not an alias or replacement facility for feature plugins: a provided id cannot take over a module that is already registered.
+[Provided module ids](../modules/README.md#provided-module-ids) are a restricted mechanism of the Client module system, used by this package and [`ui-solid`](../ui-solid/README.md). A consumer requires a provided id synchronously and names no supplier, so only a package of the `immediately` tier, whose script runs before any other bundle is imported, may provide. The Client build preset and module system reject providers outside that tier. The mechanism is not an alias or replacement facility for feature plugins: a provided id cannot take over a module that is already registered.
 
 -----
 

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
+import { solidJsxPlugin } from './packages/client/solid-jsx.ts'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { sourceRemotePlugin } from './scripts/vitest-source-remote.ts'
 import { unitTestGlobs, unitProjectExcludes, windowsUnsupportedPackages } from './scripts/vitest-unit-projects.ts'
@@ -179,9 +180,16 @@ const generatedRemoteAliases = {
     '@deepseek-ai/dsh-client-ui-worktree/remote': fileURLToPath(new URL('./packages/experimental/client-ui-worktree/tests/generated-remote-stub.ts', import.meta.url)),
   },
 }
-const testingAliases = { ...claudeCodeTestingAliases, ...generatedRemoteAliases }
+// Vitest resolves package defaults under Node even in jsdom. Only Solid's browser modules
+// need client conditions; changing conditions globally would alter Host and CLI suites.
+const testingAliases = [
+  { find: /^solid-js$/u, replacement: fileURLToPath(new URL('./packages/client/ui-solid/node_modules/solid-js/dist/solid.dev.js', import.meta.url)) },
+  { find: /^@solidjs\/web$/u, replacement: fileURLToPath(new URL('./packages/client/ui-solid/node_modules/@solidjs/web/dist/web.dev.js', import.meta.url)) },
+  ...Object.entries({ ...claudeCodeTestingAliases, ...generatedRemoteAliases }).map(([find, replacement]) => ({ find, replacement })),
+]
 const testPlugins = () => [
   pathsPlugin(),
+  solidJsxPlugin(),
   standardDecoratorPlugin(),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-device-hub'),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-client-remote-connection'),
@@ -206,6 +214,7 @@ export default defineConfig({
         resolve: { alias: testingAliases },
         test: {
           name: 'thread-safe',
+          server: { deps: { inline: ['solid-js', '@solidjs/web', '@solidjs/signals'] } },
           execArgv: vitestExecArgv,
           // Node 24 has aborted in its CJS lexer (v8::ToLocalChecked Empty
           // MaybeLocal in cjs_lexer::Parse) from worker threads on macOS,

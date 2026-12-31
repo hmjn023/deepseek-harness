@@ -19,7 +19,7 @@ async function seed(manifest: unknown): Promise<readonly DshClientModuleManifest
 }
 
 describe('Web shell seed', () => {
-  it('registers Cordis, Zod, and the client-store manifest, and no id of the React row', async () => {
+  it('registers Cordis, Zod, and the client-store manifest, and no id of the React or Solid rows', async () => {
     const manifest: DshClientModuleManifest = { id: STORE, factory: () => ({}) }
     const seeded = await seed(manifest)
     expect(seeded.map(module => module.id)).toEqual(['@deepseek-ai/cordis', 'zod', STORE])
@@ -36,6 +36,7 @@ describe('Web shell seed', () => {
     // The other platform modules arrive from Client rows; a seeded `provides` would be rejected at registration.
     const rows = PLATFORM_MODULES.filter(id => !seeded.some(module => module.id === id))
     expect(rows).toEqual(expect.arrayContaining(['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@tanstack/react-virtual']))
+    expect(rows).toEqual(expect.arrayContaining(['solid-js', '@solidjs/web']))
     expect(seeded.every(module => module.provides === undefined)).toBe(true)
   })
 

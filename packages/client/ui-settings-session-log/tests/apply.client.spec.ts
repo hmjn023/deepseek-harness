@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** The preference follows namespace availability and plugin disposal. */
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, vi } from 'vitest'
@@ -7,7 +8,8 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply as settingsApply, inject as settingsInject } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
-import type { UploadInjected } from '../src/client/UploadRow.tsx'
+import type { UploadInjected } from '../src/client/UploadRow.solid.tsx'
+import type { NoticeInjected } from '../src/client/UploadToast.ts'
 
 it('adds the last General row only while served and removes all contributions on disposal', async () => {
   expect(hostApply).not.toThrow()
@@ -43,11 +45,10 @@ it('adds the last General row only while served and removes all contributions on
     const set = vi.spyOn(form, 'set').mockResolvedValue(false)
     await face.setEnabled(false)
     expect(set).toHaveBeenCalledWith('enabled', false)
-    expect(face.hooks.mutation.getSnapshot().notice).toBe('failed')
-    const toast = slots.entries('shell.overlay')[0]!.inject!() as UploadInjected & Record<string, unknown>
-    expect(toast.hooks.mutation).toBe(face.hooks.mutation)
+    const toast = slots.entries('shell.overlay')[0]!.inject!() as NoticeInjected & Record<string, unknown>
+    expect(toast.hooks.mutation.getSnapshot().notice).toBe('failed')
     toast.dismiss()
-    expect(face.hooks.mutation.getSnapshot().notice).toBeNull()
+    expect(toast.hooks.mutation.getSnapshot().notice).toBeNull()
     describe.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [] } })
     remote.emit('settings/document-updated', ['session-log-deepseek', 2])
     await vi.waitFor(() => { expect(slots.entries('settings.general.group.data.item')).toHaveLength(0) })

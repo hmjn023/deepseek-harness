@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Solid-Laufzeit",
+    "description": "Stellt Browser-Plugins Solid und dessen DOM-Renderer bereit."
+  }
+}

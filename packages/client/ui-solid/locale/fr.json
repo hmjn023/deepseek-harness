@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Environnement Solid",
+    "description": "Fournit Solid et son moteur de rendu DOM aux extensions du navigateur."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Solid ランタイム",
+    "description": "ブラウザープラグインに Solid と DOM レンダラーを提供します。"
+  }
+}

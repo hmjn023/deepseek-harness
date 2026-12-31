@@ -58,7 +58,7 @@ Web 应用 bundle 挂载这个 row；它不接受配置。
 
 ### 只有这个 row 所在的层可以提供模块 id
 
-[提供模块 id](../modules/README.zh.md#provided-module-ids) 是 Client 模块系统的一个受限机制，目前只有本包使用。消费者同步 require 被提供的 id，且不指明提供方，所以只有 `immediately` 层的包可以提供，因为它的脚本先于任何其他 bundle 的导入执行。Client 构建预设拒绝其他包使用 `provides` 选项，模块系统也拒绝其他 row 的登记。这一机制不是给功能插件用的别名或替换能力：被提供的 id 不能接管已经登记的模块。
+[提供模块 id](../modules/README.zh.md#provided-module-ids) 是 Client 模块系统的一个受限机制，由本包和 [`ui-solid`](../ui-solid/README.zh.md) 使用。消费者同步 require 被提供的 id，且不指明提供方，所以只有 `immediately` 层的包可以提供，因为它的脚本先于任何其他 bundle 的导入执行。Client 构建预设和模块系统均拒绝该层以外的提供方。这一机制不是给功能插件用的别名或替换能力：被提供的 id 不能接管已经登记的模块。
 
 -----
 
