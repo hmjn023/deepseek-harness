@@ -1,8 +1,8 @@
 /** Desktop channel selection; persistence and updater transitions remain in Electron. */
 import { useCallback, useState } from 'react'
-import { Menu, Toast, IconWarningOutlineRegular, IconLoadingOutlineRegular, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Menu, IconLoadingOutlineRegular, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { DesktopChannelSnapshot, DesktopChannelSource } from './desktop-channel-source.ts'
+import type { DesktopChannelSource } from './desktop-channel-source.ts'
 import type { DesktopUpdateChannel } from '../types.ts'
 import css from './DesktopChannelRow.module.css'
 
@@ -47,37 +47,4 @@ export function DesktopChannelRow({ useChannel, select, t }:
         {busy ? <IconLoadingOutlineRegular className={css.spinner} /> : <IconChevronDownOutlineRegular className={css.chevron} />}
       </button>} />
   </div>
-}
-
-/** Shell-owned operation feedback that survives closing Settings. */
-export interface DesktopChannelToastInjected {
-  hooks: { channel: DesktopChannelSource['store'] }
-  dismiss(sequence: number): void
-  openConfiguration(): void
-}
-
-/** The latest channel save result, dismissed by the notice's own sequence. */
-function ChannelResultToast({ notice, dismiss, openConfiguration, t }: {
-  readonly notice: NonNullable<DesktopChannelSnapshot['notice']>
-  readonly dismiss: DesktopChannelToastInjected['dismiss']
-  readonly openConfiguration: DesktopChannelToastInjected['openConfiguration']
-  readonly t: PropsLocale<'settings'>['t']
-}) {
-  const done = useCallback((): void => { dismiss(notice.sequence) }, [dismiss, notice.sequence])
-  return <Toast key={notice.sequence} text={t(`desktop.channel.result.${notice.outcome}`)}
-    {...notice.outcome === 'configuration' ? { holdMs: 10_000,
-      actions: [{ label: t('desktop.channel.details'), onClick: openConfiguration }] } : {}}
-    onDone={done} {...notice.outcome === 'applied' ? { tone: 'success' as const } : { icon: <IconWarningOutlineRegular /> }} />
-}
-
-/**
- * Render the latest channel save result outside Settings.
- * @param props - Shared operation state, dismissal and localized copy.
- * @returns A transient toast, or nothing.
- */
-export function DesktopChannelToast({ useChannel, dismiss, openConfiguration, t }:
-  PropsRuntime<'shell.overlay'> & PropsLocale<'settings'> & InjectFace<DesktopChannelToastInjected>) {
-  const notice = useChannel(value => value.notice)
-  if (notice === undefined) return null
-  return <ChannelResultToast notice={notice} dismiss={dismiss} openConfiguration={openConfiguration} t={t} />
 }

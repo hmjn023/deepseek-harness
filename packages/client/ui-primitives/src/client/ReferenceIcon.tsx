@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ICON_MEDIUM_STROKE, ICON_REGULAR_STROKE } from './icons/index.tsx'
-import type { IconProps } from './icons/props.ts'
+import type { IconProps } from './icon-props.ts'
 import {
   BrowseOutlineArtwork, ChatLinesOutlineArtwork, FolderCloseArtwork, GlobeOutlineArtwork,
 } from './icons/shared-artwork.tsx'

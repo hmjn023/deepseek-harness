@@ -36,6 +36,8 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@solidjs/web": "2.0.6",
+    "solid-js": "2.0.6",
     "@deepseek-ai/dsh-client-store": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-util-code-language": "workspace:*",

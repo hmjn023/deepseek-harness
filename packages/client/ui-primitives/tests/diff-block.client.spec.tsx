@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
@@ -178,6 +179,7 @@ describe('DiffBlock height cap', () => {
     const collapsedCount = bodyRows(container).length
     expect(collapsedCount).toBeLessThan(DEFAULT_DIFF_MAX_LINES + 1)
     fireEvent.click(toggle)
+    flush()
     expect(screen.getByRole('button', { name: '收起差异' }).getAttribute('aria-expanded')).toBe('true')
     expect(bodyRows(container).length).toBeGreaterThan(collapsedCount)
   })

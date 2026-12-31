@@ -640,6 +640,15 @@ describe('face-aware source classification', () => {
     expect(subject.manifest.devDependencies?.mdast).toBeUndefined()
   })
 
+  it('attributes Solid DOM JSX to the platform renderer even in a mixed package', async () => {
+    const subject = await sourceFacts({
+      'src/index.ts': 'export function apply() {}',
+      'src/client/Toggle.solid.tsx': 'export const Toggle = () => <button />',
+      'src/client/Header.tsx': 'export const Header = () => <header />',
+    })
+    expect([...subject.allSourceUses.keys()].sort()).toEqual(['@solidjs/web', 'react'])
+  })
+
   it('never lets a root-provided React type package stand in for react', async () => {
     const subject = await sourceFacts({
       'src/index.ts': "import type { ReactNode } from 'react'",

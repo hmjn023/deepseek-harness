@@ -14,15 +14,17 @@ import { graphFromRoster } from '@deepseek-ai/dsh-client-test-runtime/src/assemb
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@deepseek-ai/dsh-client-locale/src/locale-settings.ts'
 import { inject } from '../src/client/index.ts'
-import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
+import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.solid.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import type { CurrentVersionRowInjected } from '../src/client/CurrentVersionRow.tsx'
-import type { DesktopChannelRowInjected, DesktopChannelToastInjected } from '../src/client/DesktopChannelRow.tsx'
+import type { DesktopChannelToastInjected } from '../src/client/DesktopChannelToast.solid.tsx'
+import type { DesktopChannelRowInjected } from '../src/client/DesktopChannelRow.tsx'
 import type { DesktopChannelBridge } from '../src/types.ts'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
-import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
-import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.tsx'
+import { createRoot, flush } from 'solid-js'
+import type { SolidSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.solid.tsx'
 
 const SELF = '@deepseek-ai/dsh-client-ui-settings-general'
 const SIDEBAR = '@deepseek-ai/dsh-client-ui-sidebar'
@@ -36,7 +38,7 @@ const NS = 'settings'
 const SEATS = [
   ['settings.trigger', TriggerContent],
   ['settings.header', HeaderContent],
-  ['settings.action', SettingsDocumentAction],
+  ['settings.action', undefined],
   ['settings.close', CloseLabel],
   ['settings.section', GeneralSection],
 ] as const
@@ -86,9 +88,23 @@ function actionInjectedOf(c: TestClient): SettingsDocumentActionInjected {
   return (entry.inject as unknown as () => SettingsDocumentActionInjected)()
 }
 
+function snapshot<T>(select: SolidSelector<T>): T {
+  const { read, dispose } = createRoot(dispose => ({ read: select(value => value), dispose }))
+  try {
+    flush()
+    return read()
+  } finally {
+    dispose()
+  }
+}
+
 function expectSeated(c: TestClient): void {
   for (const [name, component] of SEATS) {
-    expect(ownEntries(c, name).map(entry => entry.component)).toEqual([component])
+    if (name === 'settings.action') {
+      expect(ownEntries(c, name).map(entry => entry.options.id)).toEqual(['open-document'])
+    } else {
+      expect(ownEntries(c, name).map(entry => entry.component)).toEqual([component])
+    }
   }
 }
 
@@ -119,17 +135,16 @@ describe('ui-settings-general apply', () => {
     expect(updatesRows[0]!.inject!().unlock).toBeUndefined()
     expect(c.ctx.slots.entries('settings.onboarding').filter(row => row.locale === NS)).toEqual([])
     const developer = developerToolsRowOf(c)
-    expect(developer.hooks.developerTools).toBe(c.ctx.configForms.developerTools.enabled)
-    expect(developer.hooks.developerTools.getSnapshot()).toBe(false)
+    expect(snapshot(developer.selectDeveloperTools)).toBe(c.ctx.configForms.developerTools.enabled.getSnapshot())
     const setEnabled = vi.spyOn(c.ctx.configForms.developerTools, 'setEnabled').mockResolvedValue(undefined)
     await developer.setEnabled(true)
     expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
-    const { controller, hooks } = actionInjectedOf(c)
+    const { controller, selectDocument } = actionInjectedOf(c)
     expect(controller.store.getSnapshot().status).toBe('idle')
-    expect(hooks.snapshot).toBe(controller.store)
+    expect(snapshot(selectDocument)).toBe(controller.store.getSnapshot())
     // Copy rides the standard locale seat: every row this plugin seats declares the namespace.
     for (const [name, component] of SEATS) {
-      expect(c.ctx.slots.entries(name).find(row => row.component === component)!.locale).toBe(NS)
+      expect(c.ctx.slots.entries(name).find(row => name === 'settings.action' ? row.options.id === 'open-document' : row.component === component)!.locale).toBe(NS)
     }
   }, COLD_BOOT_TIMEOUT_MS)
 
@@ -248,14 +263,14 @@ describe('ui-settings-general apply', () => {
     expect(save).toHaveBeenCalledWith('stable')
     const toast = c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'desktop-channel-toast')!
     const injected = toast.inject!()
-    const hooks = injected.hooks as DesktopChannelToastInjected['hooks']
+    const selectChannel = injected.selectChannel as DesktopChannelToastInjected['selectChannel']
     const dismiss = injected.dismiss as DesktopChannelToastInjected['dismiss']
     const openConfiguration = injected.openConfiguration as DesktopChannelToastInjected['openConfiguration']
     openConfiguration()
     expect(open).toHaveBeenCalledOnce()
-    expect(hooks.channel.getSnapshot().notice?.outcome).toBe('applied')
+    expect(snapshot(selectChannel).notice?.outcome).toBe('applied')
     dismiss(2)
-    expect(hooks.channel.getSnapshot().notice).toBeUndefined()
+    expect(snapshot(selectChannel).notice).toBeUndefined()
     await c.unload(SELF)
     await c.flush()
     expect(unsubscribe).toHaveBeenCalledOnce()

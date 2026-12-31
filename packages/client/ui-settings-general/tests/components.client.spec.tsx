@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, onTestFinished, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
@@ -11,11 +11,14 @@ import {
 } from '../src/client/GeneralGroup.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import type { TriggerContentProps } from '../src/client/chrome.tsx'
-import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
-import { DesktopChannelRow, DesktopChannelToast } from '../src/client/DesktopChannelRow.tsx'
+import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.solid.tsx'
+import { flush } from 'solid-js'
+import { bindSolidSelector, renderSolid } from '@deepseek-ai/dsh-client-test-runtime/src/solid.ts'
+import { DesktopChannelToast } from '../src/client/DesktopChannelToast.solid.tsx'
+import { DesktopChannelRow } from '../src/client/DesktopChannelRow.tsx'
 import { DesktopChannelSource } from '../src/client/desktop-channel-source.ts'
 import type { DesktopChannelChangeResult, DesktopChannelState } from '../src/types.ts'
-import { DeveloperToolsRow } from '../src/client/DeveloperToolsRow.tsx'
+import { DeveloperToolsRow } from '../src/client/DeveloperToolsRow.solid.tsx'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SettingsDescribeMirror } from '@deepseek-ai/dsh-client-ui-settings/src/client/settings-mirror.ts'
 import { SettingsDocumentStore } from '../src/client/settings-document-store.ts'
@@ -97,11 +100,13 @@ it('toggles developer tools using the accepted setting and disables duplicate wr
   const setEnabled = vi.fn((enabled: boolean) => new Promise<void>((resolve) => {
     finish = () => { state.set(enabled); resolve() }
   }))
-  render(<DeveloperToolsRow {...kit} t={t} useDeveloperTools={bindSnapshotSelector(state)} setEnabled={setEnabled} />)
+  onTestFinished(renderSolid(DeveloperToolsRow, { t, selectDeveloperTools: bindSolidSelector(() => state), setEnabled }).unmount)
   const toggle = screen.getByRole('switch', { name: 'Show coding view' })
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   fireEvent.click(toggle)
-  expect(setEnabled).toHaveBeenCalledWith(true)
+  fireEvent.click(toggle)
+  flush()
+  expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
   expect(toggle.hasAttribute('disabled')).toBe(true)
   finish()
   await waitFor(() => { expect(toggle.getAttribute('aria-checked')).toBe('true') })
@@ -200,6 +205,12 @@ describe('GeneralSection', () => {
 })
 
 describe('SettingsDocumentAction', () => {
+  function mount(controller: SettingsDocumentStore) {
+    const view = renderSolid(SettingsDocumentAction, { t, controller, selectDocument: bindSolidSelector(() => controller.store) })
+    onTestFinished(view.unmount)
+    return view
+  }
+
   it('appears only for a file-backed provider and requests its Host-owned document', async () => {
     const openDocument = vi.fn(() => Promise.resolve({
       ok: true as const, value: { opened: true as const },
@@ -213,12 +224,7 @@ describe('SettingsDocumentAction', () => {
         openSettingsDocument: openDocument,
       },
     })
-    render(<SettingsDocumentAction
-      {...kit}
-      t={t}
-      controller={controller}
-      useSnapshot={bindSnapshotSelector(controller.store)}
-    />)
+    mount(controller)
     const action = await screen.findByRole('button', { name: 'Open configuration file' })
     fireEvent.click(action)
     await waitFor(() => { expect(openDocument).toHaveBeenCalledWith() })
@@ -231,21 +237,11 @@ describe('SettingsDocumentAction', () => {
     const ctx = { remote: { settings: { describe, openSettingsDocument: vi.fn() } } } as never
     const mirror = new SettingsDescribeMirror(ctx)
     const controller = new SettingsDocumentStore(ctx, mirror)
-    const first = render(<SettingsDocumentAction
-      {...kit}
-      t={t}
-      controller={controller}
-      useSnapshot={bindSnapshotSelector(controller.store)}
-    />)
+    const first = mount(controller)
     await waitFor(() => { expect(controller.store.getSnapshot().status).toBe('unavailable') })
     expect(screen.queryByRole('button', { name: 'Open configuration file' })).toBeNull()
     first.unmount()
-    render(<SettingsDocumentAction
-      {...kit}
-      t={t}
-      controller={controller}
-      useSnapshot={bindSnapshotSelector(controller.store)}
-    />)
+    mount(controller)
     // A remount alone re-reads nothing; availability moves with the mirror's
     // own refresh (a document commit or reconnect in production).
     await waitFor(() => { expect(controller.store.getSnapshot().status).toBe('unavailable') })
@@ -268,12 +264,7 @@ describe('SettingsDocumentAction', () => {
         })),
       },
     })
-    render(<SettingsDocumentAction
-      {...kit}
-      t={t}
-      controller={controller}
-      useSnapshot={bindSnapshotSelector(controller.store)}
-    />)
+    mount(controller)
     fireEvent.click(await screen.findByRole('button', { name: 'Open configuration file' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Could not open configuration file')
     expect(screen.getByRole('button', { name: 'Open configuration file' })).toBeTruthy()
@@ -283,7 +274,7 @@ describe('SettingsDocumentAction', () => {
 it('reports a failed developer-tool write and allows retry', async () => {
   const state = createSnapshotStore(false)
   const setEnabled = vi.fn().mockRejectedValueOnce(new Error('offline')).mockImplementation(async (enabled: boolean) => { state.set(enabled) })
-  render(<DeveloperToolsRow {...kit} t={t} useDeveloperTools={bindSnapshotSelector(state)} setEnabled={setEnabled} />)
+  onTestFinished(renderSolid(DeveloperToolsRow, { t, selectDeveloperTools: bindSolidSelector(() => state), setEnabled }).unmount)
   const toggle = screen.getByRole('switch', { name: 'Show coding view' })
   fireEvent.click(toggle)
   expect((await screen.findByRole('alert')).textContent).toBe('Could not save. Please try again.')
@@ -479,8 +470,10 @@ it('keeps the failure toast after Settings unmounts and rolls back the remounted
   const useChannel = bindSnapshotSelector(source.store)
   const select = (channel: 'nightly' | 'stable' | 'develop') => source.select(channel)
   const row = render(<DesktopChannelRow {...kit} t={t} useChannel={useChannel} select={select} />)
-  const toast = render(<DesktopChannelToast openConfiguration={() => {}} {...kit} t={t} useChannel={useChannel}
-    dismiss={(sequence) => { source.dismissNotice(sequence) }} />)
+  const toast = renderSolid(DesktopChannelToast, {
+    t, openConfiguration: () => {}, selectChannel: bindSolidSelector(() => source.store),
+    dismiss: (sequence: number) => { source.dismissNotice(sequence) },
+  })
   try {
     await waitFor(() => { expect(screen.getByRole('button', { name: 'Update channel' }).textContent).toBe('Nightly') })
     fireEvent.click(screen.getByRole('button', { name: 'Update channel' }))
@@ -501,8 +494,9 @@ it('dismisses a successful channel toast after its display lifetime', async () =
   const store = createSnapshotStore<import('../src/client/desktop-channel-source.ts').DesktopChannelSnapshot>({
     failed: false, notice: { sequence: 7, outcome: 'applied' },
   })
-  const view = render(<DesktopChannelToast openConfiguration={() => {}} {...kit} t={t}
-    useChannel={bindSnapshotSelector(store)} dismiss={dismiss} />)
+  const view = renderSolid(DesktopChannelToast, {
+    t, openConfiguration: () => {}, selectChannel: bindSolidSelector(() => store), dismiss,
+  })
   try {
     expect(screen.getByRole('alert').textContent).toBe('Update channel changed')
     await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
@@ -518,8 +512,9 @@ it('keeps the settings-file notification for ten seconds with a details action',
   const store = createSnapshotStore<import('../src/client/desktop-channel-source.ts').DesktopChannelSnapshot>({
     failed: false, notice: { sequence: 8, outcome: 'configuration' },
   })
-  const view = render(<DesktopChannelToast {...kit} t={t} useChannel={bindSnapshotSelector(store)}
-    dismiss={dismiss} openConfiguration={openConfiguration} />)
+  const view = renderSolid(DesktopChannelToast, {
+    t, openConfiguration, selectChannel: bindSolidSelector(() => store), dismiss,
+  })
   try {
     expect(screen.getByRole('alert').querySelector('svg')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'View details' }))

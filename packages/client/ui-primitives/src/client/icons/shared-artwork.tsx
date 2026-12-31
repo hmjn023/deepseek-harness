@@ -1,4 +1,4 @@
-import type { IconProps } from './props.ts'
+import type { IconProps } from '../icon-props.ts'
 
 interface WeightedArtworkProps extends IconProps {
   strokeWidth: number

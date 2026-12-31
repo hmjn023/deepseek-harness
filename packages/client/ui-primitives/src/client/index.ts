@@ -1,5 +1,5 @@
 /**
- * Cordis-free React primitives styled only through `--dsw-*` tokens.
+ * Cordis-free UI primitives styled only through `--dsw-*` tokens.
  */
 
 export type { CodeToolbarLabels } from './CodeToolbar.tsx'
@@ -31,6 +31,7 @@ export type { TagTone } from './Tag.tsx'
 export { PathLabel } from './PathLabel.tsx'
 export { MarqueeText, useHoverMarquee } from './Marquee.tsx'
 export type { HoverMarquee, HoverMarqueeOptions, MarqueeTextProps } from './Marquee.tsx'
+export { SolidSwitch, SolidButton, SolidToast, SolidIcon } from './controls.solid.tsx'
 export { Switch } from './Switch.tsx'
 export { SegmentedControl } from './SegmentedControl.tsx'
 export type { SegmentedControlOption } from './SegmentedControl.tsx'
@@ -97,7 +98,8 @@ export type {
   SettingsFieldSpec, SettingsFieldState, SettingsFieldWrite, SettingsFormActions, SettingsFormPathOp, SettingsFormScope,
   SettingsFormScopeSnapshot, SettingsFormShell, SettingsSecretSpec,
 } from './settings-form/form-model.ts'
-export { CODE_HIGHLIGHT_EXTENSIONS, languageForPath, useCodeHighlighter } from './code-highlighting.ts'
+export { CODE_HIGHLIGHT_EXTENSIONS, languageForPath } from './code-highlighting.ts'
+export { useCodeHighlighter } from './useCodeHighlighter.ts'
 export type { CodeHighlighter, HighlightSpan } from './code-highlighting.ts'
 export { relativeTime } from './relative-time.ts'
 export { isDarwinDesktop } from './darwin-desktop.ts'
@@ -108,8 +110,10 @@ export { TerminalBlock, DEFAULT_TERMINAL_MAX_LINES } from './TerminalBlock.tsx'
 export { CommandText } from './CommandText.tsx'
 export type { CommandTextProps } from './CommandText.tsx'
 export type { TerminalBlockProps, TerminalBlockLabels } from './TerminalBlock.tsx'
+export { SolidReadBlock } from './ReadBlock.solid.tsx'
 export { ReadBlock, DEFAULT_READ_MAX_LINES } from './ReadBlock.tsx'
 export type { ReadBlockProps, ReadBlockLine, ReadBlockLabels } from './ReadBlock.tsx'
+export { SolidDiffBlock } from './DiffBlock.solid.tsx'
 export { DiffBlock, DEFAULT_DIFF_MAX_LINES, diffTotals } from './DiffBlock.tsx'
 export type { DiffBlockProps, DiffHunk, DiffBlockLabels } from './DiffBlock.tsx'
 export { SearchBlock, DEFAULT_SEARCH_MAX_LINES } from './SearchBlock.tsx'

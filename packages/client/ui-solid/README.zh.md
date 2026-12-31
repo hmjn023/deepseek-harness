@@ -40,9 +40,15 @@ Web bundle 已包含该提供方。自定义组合需与 `ui-react` 一起注册
 <details>
 <summary>实现细节——点击展开</summary>
 
-立即加载的 Client 条目通过浏览器模块表提供 `solid-js` 和 `@solidjs/web`。Host 和 Client 入口均不注册服务。共享编译器只转换 `*.solid.tsx` 及其输出的 `*.solid.jsx`。Solid 视图包需保留 JSX，并将 `jsxImportSource` 设为 `@solidjs/web`。
+立即加载的 Client 条目通过浏览器模块表提供 `solid-js` 和 `@solidjs/web`。Host 和 Client 入口均不注册服务。Solid 编译器处理 `*.solid.tsx` 及其输出的 `*.solid.jsx`。包的 tsconfig 需保留 JSX。纯 Solid 包将 `jsxImportSource` 设为 `@solidjs/web`。混合包在每个 Solid 视图的文件开头添加 `/** @jsxImportSource @solidjs/web */`，其余 JSX 使用 React 自动运行时。将 `@solidjs/web` 和 `solid-js` 声明为开发依赖。
 
-在插件初始化时用 `ctx.slots.solid.leaf(className, view)` 创建一次叶子组件。Slot 宿主拥有外层 div，Solid 视图管理子节点，并通过访问器读取已提交的属性。用 `ctx.slots.solid.selector(() => source)` 注入选择器，在视图内调用它。视图卸载时会释放订阅。参见 [UploadRow](../ui-settings-session-log/src/client/UploadRow.solid.tsx)。
+在插件初始化时用 `ctx.slots.solid.leaf(className, view)` 创建一次叶子组件。Slot 宿主拥有外层 div，Solid 视图管理子节点，并通过访问器读取已提交的属性。用 `ctx.slots.solid.selector(() => source)` 注入选择器，在视图内调用它。视图卸载时会释放订阅。参见 [UploadRow](../ui-settings-session-log/src/client/UploadRow.solid.tsx)。仅使用 Portal 的视图将类名设为 `null`，不会在 Slot 树中留下占位元素。选择器在所属作用域释放前跟踪数据源，可用相等判断函数跳过未变化的投影。
+
+使用 `@deepseek-ai/dsh-client-test-runtime/src/solid.ts` 中的 `renderSolid` 挂载接收属性访问器的视图。注册 `onTestFinished(view.unmount)`，通过 `view.rerender(next)` 更新属性。同步事件后调用 `solid-js` 的 `flush()` 再检查 DOM，异步 Host 操作需单独等待。在工作区根目录运行组件测试及 TanStack Oracles 测试。
+
+```sh
+pnpm exec vitest run packages/client/ui-settings-session-log/tests packages/client/ui-renderer/tests/oracles packages/client/ui-primitives/tests/oracles
+```
 
 </details>
 
@@ -67,7 +73,7 @@ Web bundle 已包含该提供方。自定义组合需与 `ui-react` 一起注册
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 桥接层仅支持叶子视图。Slot 树和外壳浮层仍由 React 管理。重新构建共享运行时后请刷新页面。
+- 桥接层仅支持叶子视图。Slot 树和应用根节点仍由 React 管理，已迁移的卡片、设置行和通知内容由 Solid 管理。重新构建共享运行时后请刷新页面。
 
 <a id="dev-note"></a>
 ### 开发备注

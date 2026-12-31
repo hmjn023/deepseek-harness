@@ -583,6 +583,7 @@ interface PackageManifest {
   readonly name: string
   /** Sections a real install materializes on disk next to the built package. */
   readonly dependencies?: Record<string, string>
+  readonly devDependencies?: Record<string, string>
   readonly peerDependencies?: Record<string, string>
   readonly optionalDependencies?: Record<string, string>
   /** Package exports; the browser face emits assets only while `./assets/*` publishes `lib/assets`. */
@@ -1408,9 +1409,6 @@ function clientConfig(
       name: 'dsh-client-bundle-purity',
       resolveId(source: string) {
         if (!source.startsWith('@deepseek-ai/')) return null
-        // Shared primitive CSS is compiled into the consumer's stylesheet metadata. It never
-        // executes a second copy of the primitive or requests a JavaScript module at runtime.
-        if (/^@deepseek-ai\/dsh-client-ui-primitives\/src\/client\/[\w-]+\.module\.css$/u.test(source)) return null
         if (isRequested(source)) return null // requested module-table row: external wins
         if (VENDORED_LIBRARY.test(source)) return null // vendored library: inline, no shared identity
         if (INLINE_SAFE.test(source) || GENERATED_REMOTE.test(source)) return null // wire contribution: inline is the point
@@ -1420,7 +1418,8 @@ function clientConfig(
           + '(type-only imports are erased and never reach this gate)',
         )
       },
-    }, providedExternal.plugin, tscSourceMapPlugin(), solidJsxPlugin(), asyncChunkRequirePlugin(entryFileName, provided), isolation.plugin, {
+    }, providedExternal.plugin, tscSourceMapPlugin(), solidJsxPlugin(manifest.devDependencies?.['@solidjs/web'] !== undefined),
+    asyncChunkRequirePlugin(entryFileName, provided), isolation.plugin, {
       name: 'dsh-client-style-factory',
       renderChunk(code, chunk) {
         const marker = code.indexOf(styleMarker)

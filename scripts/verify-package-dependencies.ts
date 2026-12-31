@@ -30,6 +30,7 @@ import {
   normalizePath,
   collectRuntimeLocalSourceSpecifiers,
   declaredSections,
+  jsxRenderer,
   mutableSection,
   packageNameOf,
   readAllSourceUses,
@@ -317,7 +318,10 @@ export function collectRuntimeSourceExportUses(path: string, source: string): Ru
         || ts.isIdentifier(node.expression) && node.expression.text === 'require'
         || lazyRequire) add(node.arguments[0], NAMESPACE_RUNTIME_EXPORT)
     } else if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
-      record('react/jsx-runtime', NAMESPACE_RUNTIME_EXPORT, node)
+      // Match the Client compiler's per-file JSX dialect, including mixed renderer packages.
+      const renderer = jsxRenderer(sourceFile.fileName)
+      const runtime = renderer === 'react' ? 'react/jsx-runtime' : renderer
+      record(runtime, NAMESPACE_RUNTIME_EXPORT, node)
     }
     ts.forEachChild(node, visit)
   }

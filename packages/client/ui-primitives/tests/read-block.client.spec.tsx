@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { flush } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
@@ -156,12 +157,14 @@ describe('ReadBlock height cap', () => {
     expect(toggle.textContent).toBe('… 其余 6 行')
 
     fireEvent.click(toggle)
+    flush()
     expect(rowTexts(view.container)).toHaveLength(10)
     const collapse = view.getByRole('button', { name: '收起内容' })
     expect(collapse.getAttribute('aria-expanded')).toBe('true')
     expect(collapse.textContent).toBe('收起')
 
     fireEvent.click(collapse)
+    flush()
     expect(gutters(view.container)).toEqual(['1', '2', '9', '10'])
   })
 

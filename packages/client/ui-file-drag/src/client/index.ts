@@ -6,7 +6,7 @@ import type { FileDragActions } from '@deepseek-ai/dsh-client-ui-primitives/clie
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import { FileDragFeedback, type FileDragFailure, type FileDragFeedbackInjected } from './feedback.tsx'
+import { FileDragFeedback as SolidFeedback, type FileDragFailure, type FileDragFeedbackInjected } from './feedback.solid.tsx'
 import { FileTransfers } from './transfers.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
@@ -37,14 +37,18 @@ export function apply(ctx: Context): void {
   let sequence = 0
   const reportFailure = (): void => { failure.set({ text: t('failed'), sequence: ++sequence }) }
   const transfers = new FileTransfers(desktop, reportFailure)
-  const dismiss = (): void => { failure.set(null) }
+  const FileDragFeedback = ctx.slots.solid.leaf(null, SolidFeedback)
+  const selectFailure = ctx.slots.solid.selector(() => failure)
+  const dismiss = (id: number): void => {
+    if (id === sequence) failure.set(null)
+  }
   ctx.provide('fileDrag', {
     actions: { prepare: (source, signal) => transfers.prepare(source, signal), reportFailure },
     read: transfer => transfers.read(transfer),
   })
-  ctx.effect(() => () => { transfers.dispose(); dismiss() })
+  ctx.effect(() => () => { transfers.dispose(); failure.set(null) })
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'file-drag.feedback',
-    inject: (): FileDragFeedbackInjected => ({ hooks: { failure }, dismiss }),
+    inject: (): FileDragFeedbackInjected => ({ selectFailure, dismiss }),
   }, FileDragFeedback))
 }

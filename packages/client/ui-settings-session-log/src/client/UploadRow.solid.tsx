@@ -2,7 +2,7 @@ import type { Accessor } from 'solid-js'
 import type { SolidSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import switchCss from '@deepseek-ai/dsh-client-ui-primitives/src/client/Switch.module.css'
+import { SolidSwitch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UploadMutation, UploadSettings } from './upload-preference.ts'
 import css from './UploadRow.module.css'
 
@@ -21,17 +21,15 @@ export interface UploadInjected {
 export function UploadRow(props: Accessor<UploadInjected & PropsLocale<'settings.sessionLog'>>) {
   const upload = props().selectUpload(value => value)
   const busy = props().selectMutation(value => value.busy)
+  function change(value: boolean): void { void props().setEnabled(value) }
   const checked = () => upload().value?.enabled === true
   return <>
     <div>
       <div class={css.title}>{props().t('title')}</div>
       <div class={css.description}>{props().t('description')}</div>
     </div>
-    <button type="button" role="switch" class={switchCss.switch}
-      aria-label={props().t('title')} aria-checked={checked() ? 'true' : 'false'}
+    <SolidSwitch checked={checked()} label={props().t('title')}
       disabled={busy() || upload().status !== 'ready' || !upload().writable}
-      onClick={() => { void props().setEnabled(!checked()) }}>
-      <span class={switchCss.thumb} />
-    </button>
+      onChange={change} />
   </>
 }

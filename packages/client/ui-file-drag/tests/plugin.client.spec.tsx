@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 /** Plugin lifecycle and feedback outlive the source component. */
+import { flush } from 'solid-js'
 import { File as NodeFile } from 'node:buffer'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { renderReactFixture } from '@deepseek-ai/dsh-client-test-runtime/src/react-fixture.ts'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { DraggableImage } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -45,7 +47,9 @@ it('keeps the Host entry empty', () => { applyHost() })
 it('retains bytes after source unmount and releases on the detached node dragend', async () => {
   const { service, owner, runtime } = await bench()
   const file = new File(['pdf-original'], '报告.pdf', { type: 'application/pdf' })
-  const source = render(<DraggableImage fileDrag={service.actions} src="blob:original" name={file.name} original={file} alt="original" />)
+  const source = renderReactFixture(DraggableImage, {
+    fileDrag: service.actions, src: 'blob:original', name: file.name, original: file, alt: 'original',
+  })
   const node = source.getByRole('img')
   const data = transfer()
   expect(service.read(data)).toBeUndefined()
@@ -79,7 +83,9 @@ it.each([
   const { service } = await bench(language)
   vi.stubGlobal('dshDesktop', { protocolVersion: 2 })
   const file = new File(['image'], 'image.png', { type: 'image/png' })
-  const source = render(<DraggableImage fileDrag={service.actions} src="blob:original" name={file.name} original={file} alt="original" />)
+  const source = renderReactFixture(DraggableImage, {
+    fileDrag: service.actions, src: 'blob:original', name: file.name, original: file, alt: 'original',
+  })
   await act(async () => { fireEvent.pointerEnter(source.getByRole('img')) })
   fireEvent.dragStart(source.getByRole('img'), { dataTransfer: transfer() })
   source.unmount()
@@ -95,7 +101,8 @@ it.each([
 it('ignores an unsupported desktop protocol and removes feedback with the plugin', async () => {
   vi.stubGlobal('dshDesktop', { protocolVersion: 2, fileDrag: {} })
   const { service, owner } = await bench()
-  act(() => { service.actions.reportFailure() })
+  service.actions.reportFailure()
+  flush()
   expect(screen.getByRole('alert')).toBeTruthy()
   await owner.dispose()
   expect(screen.queryByRole('alert')).toBeNull()

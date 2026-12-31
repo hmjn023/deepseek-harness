@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { flush } from 'solid-js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -42,10 +43,12 @@ describe('code-card controls', () => {
     const button = screen.getByRole('button', { name: 'Wrap lines' })
     const wasWrapped = button.getAttribute('aria-pressed') === 'true'
     fireEvent.click(button)
+    flush()
     expect(button.getAttribute('aria-pressed')).toBe(String(!wasWrapped))
     expect(button.getAttribute('aria-label')).toBe('Wrap lines')
     expect(view.container.textContent).toContain(code)
     fireEvent.click(button)
+    flush()
     expect(button.getAttribute('aria-pressed')).toBe(String(wasWrapped))
   })
 

@@ -4,6 +4,20 @@
 import clsx from 'clsx'
 import css from './Switch.module.css'
 
+/** Shared accessibility, state and change contract for the two renderers. */
+export interface SwitchProps {
+  checked: boolean
+  onChange: (next: boolean) => void
+  label: string
+  disabled?: boolean
+  title?: string | undefined
+  // `| undefined` so a caller can forward an optional class straight through
+  // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
+  className?: string | undefined
+  autoFocus?: boolean
+  describedBy?: string | undefined
+}
+
 /**
  * Render a toggle switch.
  * @param props.checked - the current state; the control is fully controlled.
@@ -17,18 +31,7 @@ import css from './Switch.module.css'
  * @param props.describedBy - id of the element that describes the control.
  * @returns the switch element.
  */
-export function Switch({ checked, onChange, label, disabled = false, title, className, autoFocus, describedBy }: {
-  checked: boolean
-  onChange: (next: boolean) => void
-  label: string
-  disabled?: boolean
-  title?: string | undefined
-  // `| undefined` so a caller can forward an optional class straight through
-  // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
-  className?: string | undefined
-  autoFocus?: boolean
-  describedBy?: string | undefined
-}) {
+export function Switch({ checked, onChange, label, disabled = false, title, className, autoFocus, describedBy }: SwitchProps) {
   return (
     <button
       type="button"

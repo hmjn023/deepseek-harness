@@ -43,8 +43,12 @@ export class UploadPreference {
     })
   }
 
-  /** Clear the displayed mutation notice. */
-  dismiss(): void {
+  /**
+   * Clear only the notice whose timer completed.
+   * @param sequence - sequence captured when the banner appeared.
+   */
+  dismiss(sequence: number): void {
+    if (this.state.getSnapshot().sequence !== sequence) return
     this.state.update((state) => { state.notice = null })
   }
 }

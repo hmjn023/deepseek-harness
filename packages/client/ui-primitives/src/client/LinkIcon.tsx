@@ -7,7 +7,7 @@ import { classifyFileType, fileExtension } from './FileTypeIcon.tsx'
 import { isCodeFileType, isLinkCodeExtension } from './code-file-types.ts'
 import { siteGlyph } from './SiteGlyph.tsx'
 import { ICON_MEDIUM_STROKE, ICON_REGULAR_STROKE } from './icons/index.tsx'
-import type { IconProps } from './icons/props.ts'
+import type { IconProps } from './icon-props.ts'
 import { CodeBracketsArtwork, FolderCloseArtwork, GlobeOutlineArtwork } from './icons/shared-artwork.tsx'
 
 /** Link categories with distinct leading glyphs. */

@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { UploadPreference, type UploadSettings } from './upload-preference.ts'
 import { UploadRow as SolidRow, type UploadInjected } from './UploadRow.solid.tsx'
-import { UploadToast, type NoticeInjected } from './UploadToast.ts'
+import { UploadToast as SolidToast, type NoticeInjected } from './UploadToast.solid.tsx'
 import css from './UploadRow.module.css'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
@@ -31,14 +31,15 @@ export function apply(ctx: Context): void {
   const form = ctx.configForms.get<UploadSettings>(namespace)
   const preference = new UploadPreference(form)
   const UploadRow = ctx.slots.solid.leaf(css.row, SolidRow)
+  const UploadToast = ctx.slots.solid.leaf(null, SolidToast)
   const row: UploadInjected = {
     selectUpload: ctx.slots.solid.selector(() => form),
     selectMutation: ctx.slots.solid.selector(() => preference.state),
     setEnabled: enabled => preference.setEnabled(enabled),
   }
   const notice = (): NoticeInjected => ({
-    hooks: { mutation: preference.state },
-    dismiss: () => { preference.dismiss() },
+    selectMutation: row.selectMutation,
+    dismiss: (sequence) => { preference.dismiss(sequence) },
   })
   ctx.effect(() => ctx.configForms.whileServed([namespace], () => ctx.slots.inject('settings.general.group.data.item', () =>
     ctx.slots.register({ name: 'settings.general.group.data.item', id: namespace, order: 90, locale, inject: () => row }, UploadRow))))

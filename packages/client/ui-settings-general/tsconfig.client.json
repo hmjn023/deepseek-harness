@@ -1,6 +1,7 @@
 {
   "extends": "../../../tsconfig.base.client.json",
   "compilerOptions": {
+    "jsx": "preserve",
     "rootDir": "src",
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"

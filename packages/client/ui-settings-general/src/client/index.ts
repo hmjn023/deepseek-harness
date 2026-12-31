@@ -33,16 +33,19 @@ import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
 import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopChannelSource, type DesktopChannelSnapshot } from './desktop-channel-source.ts'
-import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
+import { DesktopChannelToast as SolidChannelToast } from './DesktopChannelToast.solid.tsx'
+import developerStyle from './DeveloperToolsRow.module.css'
+import actionStyle from './SettingsDocumentAction.module.css'
+import { DesktopChannelRow } from './DesktopChannelRow.tsx'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.tsx'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
 import { GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup } from './GeneralGroup.tsx'
 import { CurrentVersionRow, type CurrentVersionRowInjected } from './CurrentVersionRow.tsx'
-import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
-import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
-import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
+import { DeveloperToolsRow as SolidDeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.solid.tsx'
+import { SettingsDocumentAction as SolidDocumentAction } from './SettingsDocumentAction.solid.tsx'
+import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.solid.tsx'
 import { SettingsDocumentStore } from './settings-document-store.ts'
 import { HostReleasePrompt, type HostReleasePromptInjected } from './HostReleasePrompt.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type SettingsKey } from './locales.ts'
@@ -53,7 +56,7 @@ export type {
 export type {
   GeneralSectionComponentProps,
 } from './GeneralSection.tsx'
-export type { SettingsDocumentActionInjected, SettingsDocumentActionProps } from './SettingsDocumentAction.tsx'
+export type { SettingsDocumentActionInjected, SettingsDocumentActionProps } from './SettingsDocumentAction.solid.tsx'
 export type { SettingsDocumentState } from './settings-document-store.ts'
 export { SettingsDocumentStore } from './settings-document-store.ts'
 export type { SettingsKey } from './locales.ts'
@@ -100,10 +103,13 @@ export const inject = ['slots', 'locale', 'connection', 'remote', 'remote:settin
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
+  const DeveloperToolsRow = ctx.slots.solid.leaf(developerStyle.row, SolidDeveloperToolsRow)
+  const SettingsDocumentAction = ctx.slots.solid.leaf(actionStyle.action, SolidDocumentAction)
+  const DesktopChannelToast = ctx.slots.solid.leaf(null, SolidChannelToast)
   ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
     name: 'settings.general.group.display.item', id: 'developer-tools', order: 15, locale: NS,
     inject: (): DeveloperToolsRowInjected => ({
-      hooks: { developerTools: ctx.configForms.developerTools.enabled },
+      selectDeveloperTools: ctx.slots.solid.selector(() => ctx.configForms.developerTools.enabled),
       setEnabled: async (enabled) => {
         const settings = ctx.configForms.get<{ enabled: boolean }>('ui-settings')
         const previous = settings.getSnapshot().value?.enabled
@@ -147,7 +153,7 @@ export function apply(ctx: ClientContext): void {
     }, DesktopChannelRow))
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'desktop-channel-toast', locale: NS,
-      inject: () => ({ hooks: { channel: desktopChannel.store },
+      inject: () => ({ selectChannel: ctx.slots.solid.selector(() => desktopChannel.store),
         dismiss: (sequence: number) => { desktopChannel.dismissNotice(sequence) }, openConfiguration: () => { desktopUpdate.open() } }),
     }, DesktopChannelToast))
   }
@@ -199,7 +205,7 @@ export function apply(ctx: ClientContext): void {
     ? undefined
     : (): SettingsDocumentActionInjected => ({
       controller: documentController,
-      hooks: { snapshot: documentController.store },
+      selectDocument: ctx.slots.solid.selector(() => documentController.store),
     })
   ctx.effect(() => () => { documentController?.dispose() }, 'ui-settings-general: document action directory')
   // The settings shell: this package occupies the sidebar-owned hole and

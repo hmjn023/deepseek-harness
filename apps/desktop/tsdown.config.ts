@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { repositoryClientBuildEnvironment, resolveClientBuildEnvironment } from '../../scripts/client-build-environment.ts'
+import { solidJsxPlugin } from '../../packages/client/solid-jsx.ts'
 import { packagedImportsPlugin } from './scripts/desktop-bundle-imports.mjs'
 
 // This config runs after the workspace tsdown pass, not inside it: the main bundle inlines
@@ -60,7 +61,7 @@ export default defineConfig([
     onSuccess: async () => {
       await build({
         configFile: false,
-        plugins: [{
+        plugins: [solidJsxPlugin(), {
           name: 'desktop-shell-assets',
           async generateBundle() {
             for (const name of ['design-platform.css', 'brand-font.css', 'montserrat-regular.woff2', 'montserrat-light.woff2', 'montserrat-medium.woff2', 'Montserrat-OFL.txt']) {

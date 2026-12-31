@@ -420,5 +420,13 @@
         "react-perf"
       ]
     },
+    {
+      // Solid constructs a component once per mount. Its callbacks survive signal updates.
+      "files": ["packages/*/*/src/**/*.solid.tsx", "apps/*/src/**/*.solid.tsx"],
+      "plugins": ["react-perf"],
+      "rules": {
+        "react-perf/jsx-no-new-function-as-prop": "off"
+      }
+    },
   ]
 }

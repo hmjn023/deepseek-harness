@@ -74,6 +74,15 @@ function exportCarriesRuntimeValue(node: ts.ExportDeclaration): boolean {
   return clause.elements.length === 0 || clause.elements.some(element => !element.isTypeOnly)
 }
 
+/**
+ * Determine the implicit renderer for JSX in the source graph.
+ * @param path - Source path before compilation.
+ * @returns The package supplying JSX runtime values for this file.
+ */
+export function jsxRenderer(path: string): 'react' | '@solidjs/web' {
+  return /\.solid\.[jt]sx$/u.test(path) ? '@solidjs/web' : 'react'
+}
+
 export function collectSourceFileUses(
   sourceFile: ts.SourceFile,
   runtimeOnly: boolean,
@@ -108,7 +117,7 @@ export function collectSourceFileUses(
       add(node.name)
     } else if (key !== 'local'
       && (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node))) {
-      uses.add('react')
+      uses.add(jsxRenderer(sourceFile.fileName))
     }
     ts.forEachChild(node, visit)
   }
