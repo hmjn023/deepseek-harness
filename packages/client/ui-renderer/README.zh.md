@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-renderer` 挂载组装完成的 dsh Web 客户端 GUI：完整客户端插件名册稳定后，启动内核调用 `ctx.uiRenderer.mount(container)`，它会 hydrate 不依赖框架的启动页，并在下一次绘制前切换到完整的 React 应用。业务插件仍是接收类型化 props 的普通 React 组件，通过 props 获取会话与 Workspace 数据，永远不需要自行接线订阅——渲染器在 slot outlet 处把运行时的裸 observable source 绑定为 selector 钩子。Web 外壳与启动内核是它仅有的直接消费方，因此只要组合需要 React 渲染的 GUI，就需要它。
+Web 客户端在插件名册稳定后调用 `ctx.uiRenderer.mount(container)`。渲染器挂载选中的根组件，并为 Slot 和 Factory 视图接入会话和工作区数据。内置的 [AppFrame](../ui-layout/README.zh.md) 用 Solid 管理布局，插件可以向其子区域提供 Solid 或 React 视图。
 
 ## 目录
 
@@ -25,17 +25,17 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-本包属于基础设施：Web 外壳与启动内核是它仅有的直接消费方。只要组合需要 React 渲染的 GUI，就需要它——`dsh-client-web` 加载名册，等待名册稳定且启动审计通过，然后调用 `ctx.uiRenderer.mount(container)`。
+挂载 Web GUI 的组合需要包含本包。Web 外壳在启动审计接受插件名册后挂载应用。
 
 ### 挂载做什么
 
-`mount(container)` 同步安装已物化模块的样式，在存在启动 DOM 时 hydrate，然后渲染应用。返回的 disposer 先卸载 React 再释放样式。每个 renderer 实例持有一个活动挂载；同时第二次挂载会被拒绝，旧 disposer 不会移除后续挂载。插件销毁也会释放活动挂载。渲染器执行唯一的上下文级 `renderSlot('root')`，根占用方拥有产品布局。
+渲染器先安装样式。若根 Slot 选中 Solid 视图，渲染器在启动页旁挂载视图，并在首次渲染成功后替换启动页。React 根组件沿用原有的 hydration 流程。卸载时先释放子区域，再释放根组件和样式。销毁插件也会释放当前挂载。同一实例不允许同时挂载两次。旧的清理函数不会影响后续挂载。
 
 ### 对业务插件
 
-挂载后的 Slot 无需额外注入服务就能使用 `useDocumentPortal()` 和 `useDocumentViewport()`。`const Portal = useDocumentPortal()` 返回稳定的组件：`<Portal onKeyDownCapture={onKey}>{children}</Portal>` 将内容渲染到应用文档的 `body`，保留来源位置最近的 `data-plugin` 标记。内容位于没有布局盒子的 `body > [data-document-portal]` 包裹层中，壳层针对 body 直接子层的规则（如 macOS 窗口拖拽扣除）作用于该包裹层的子元素。子节点与 Portal 在同一次提交中挂载，此时已位于 `body` 下并带有来源标记，因此子节点的 layout effect 与调用方的 effect 都能测量和聚焦它们；`<Portal>` 应与它展示的内容一同渲染。即使焦点在 Portal 外，`onKeyDownCapture` 和 `onKeyDown` 也能收到文档的原生事件；卸载时会移除监听器。视口钩子以 CSS 像素返回 `{ width, height }`，不含滚动条，并随窗口尺寸变化更新。两个钩子都不依赖插件脚本所在的窗口。
+挂载后的 React Slot 无需额外注入服务就能使用 `useDocumentPortal()` 和 `useDocumentViewport()`。`const Portal = useDocumentPortal()` 返回稳定的组件：`<Portal onKeyDownCapture={onKey}>{children}</Portal>` 将内容渲染到应用文档的 `body`，保留来源位置最近的 `data-plugin` 标记。内容位于没有布局盒子的 `body > [data-document-portal]` 包裹层中，壳层针对 body 直接子层的规则（如 macOS 窗口拖拽扣除）作用于该包裹层的子元素。子节点与 Portal 在同一次提交中挂载，此时已位于 `body` 下并带有来源标记，因此子节点的 layout effect 与调用方的 effect 都能测量和聚焦它们；`<Portal>` 应与它展示的内容一同渲染。即使焦点在 Portal 外，`onKeyDownCapture` 和 `onKeyDown` 也能收到文档的原生事件；卸载时会移除监听器。视口钩子以 CSS 像素返回 `{ width, height }`，不含滚动条，并随窗口尺寸变化更新。两个钩子都不依赖插件脚本所在的窗口。
 
-业务插件注册普通 Slot entry 或可复用 Component Factory；渲染器在渲染位置把运行时的会话与 Workspace observable source 绑定为 selector 钩子。插件通过推导出的 Component props 收到标准 scope props——它绝不导入渲染器，也不触碰 React 内部机制。每个由 renderer 创建的 Component 都能渲染 Factory occurrence，Factory 也能暴露由调用方选择的局部 Component，而无需在包之间共享实现值。
+业务插件可以注册 Slot 或可复用的 Component Factory。Solid 视图收到一个读取当前属性的访问器。在初始化时读取一次注入的选择器，在响应式表达式中调用选择器返回的访问器。注册和测试方法见 [Solid 集成](../ui-solid/README.zh.md)。React 视图通过推导出的组件属性获取选择器 Hook。
 
 <a id="package-style-isolation"></a>
 ### 单独限制一个包的样式范围
@@ -58,19 +58,23 @@ kind: "package-reference"
 
 ### 激活与挂载
 
-插件注入 `modules`，安装 Slot 渲染器，并提供 [`UiRenderer`](src/client/renderer.ts)。调用 `mount()` 时，[`DocumentStyles`](src/client/styles/document-styles.ts) 在 React 挂载前安装 CSS，随后通过模块记录的订阅保持同步。模块物化、依赖变化或模块失效都会同步更新已安装的资源。仅当 `record.isolation.style` 为真时，安装器才把 `record.meta().stylesheets` 生成的文本包进原生 `@scope`。替换后的记录提供新的元数据、文本和隔离标志。
+插件注入 `modules`，安装 Slot 渲染器，并提供 [`UiRenderer`](src/client/renderer.ts)。调用 `mount()` 时，[`DocumentStyles`](src/client/styles/document-styles.ts) 在应用挂载前安装 CSS，随后通过模块记录的订阅保持同步。模块物化、依赖变化或模块失效都会同步更新已安装的资源。仅当 `record.isolation.style` 为真时，安装器才把 `record.meta().stylesheets` 生成的文本包进原生 `@scope`。替换后的记录提供新的元数据、文本和隔离标志。
 
 每个已安装的 `<style>` 都带有 `data-plugin`（包名）和 `data-path`（该表在 `meta().stylesheets` 中的键）。已加载依赖包的样式排在使用方之前。同一个包的同一路径共用一个样式节点；若文本冲突，保留已安装的文本。`meta()` 执行失败时，该模块记录不提供样式表；`text(context)` 失败则只跳过对应的表。渲染器通过 `console.error` 报告一次错误，照常安装其余样式。生成函数失败后，仅在模块记录被替换时重试。实时替换期间，旧样式保留到旧插件卸载完成，与组件挂载无关。
 
 ### Slot 绑定
 
+Solid 根组件把子区域投射到布局中。首次投射时，渲染器创建一个与页面分离的 React 根，提供共享的上下文并通过 portal 渲染这些区域。兄弟区域的变更一起提交，卸载时取消待处理的工作。
+
 `createSlotRenderer` 为两种运行时使用相同的选举规则。根作用域下没有回退内容或 Slot 注入 Hook 的块级列表由 Solid 管理。各行以注册对象为键，插入相邻行时保留焦点。React 条目通过 portal 保留原有的上下文。在根作用域或 Session 作用域内，仅包含 Solid 视图的块级出口也能显示 single、keyed 和 chain 的获选条目。可选作用域的视图在首次选中 Session 时保留原实例。即使 Session ID 不变，新的 Session 实例也会释放旧视图。参见 [Solid 集成](../ui-solid/README.zh.md)。
+
+Solid Factory 与其局部组件在每次调用中共享一个 Store。即使 Factory 本身用 React 编写，调用方也可以用 Solid 视图替换局部组件。替换视图和默认视图都能通过 `selectStore` 订阅。另一次调用使用独立的 Store。
 
 Factory Store factory 保持 lazy，直到 occurrence 首次物化时才创建 handle；其 exclusive handle 拒绝持久化，渲染期记录保持弱引用，幂等 effect 仅强引用 mounted occurrences，同时在 effect replay 期间保留 identity。Factory 错误使用普通监督通道且不会 abdicate 共享 definition：definition 及其 fallback 局部 Component 的失败归属 definition，调用方所选局部 Component 的失败归属调用方 registration，每个边界随自身 scope incarnation 重置。
 
 ### 身份
 
-Cordis 通过 Web 外壳的静态模块表保持同一浏览器身份，React 与 React DOM 通过 `immediately` row `ui-react` 保持，ui-slots 与 ui-primitives 则通过各自的 `immediately` row 保持；本包以动态客户端 bundle 的形式加载。
+Web 外壳通过静态模块表提供 Cordis。立即加载的 `ui-solid` 和 `ui-react` 分别在插件之间共享运行时和 DOM 渲染器。Slot 注册表和 UI 基础组件也会立即加载。渲染器作为动态客户端包加载。
 
 </details>
 
@@ -81,7 +85,7 @@ Cordis 通过 Web 外壳的静态模块表保持同一浏览器身份，React �
 
 以下页面覆盖周边机制与组合模型。
 
-- [ui-slots](../ui-slots/README.zh.md)——本渲染器绑定到 React 的 slot 注册表纯核心与 Component Factory 定义。
+- [ui-slots](../ui-slots/README.zh.md)——两种渲染器共用的 Slot 注册表核心与 Component Factory 定义。
 - [web](../web/README.zh.md)——加载名册并调用 `mount` 的外壳。
 - [ui-session](../ui-session/README.zh.md)——提供本渲染器所绑定标准会话 source 与钩子的适配器。
 - [Web 客户端架构](../../../docs/subsystems/web-client.zh.md)——加载链、对象层与分层红线。

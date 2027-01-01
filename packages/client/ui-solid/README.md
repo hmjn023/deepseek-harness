@@ -75,7 +75,7 @@ None. Rendering does not change model input.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Solid owns eligible Slot lists and reconciles them by registration identity. A mixed list mounts React rows through portals into the same item anchors. The application root, component factories, higher-order wrappers, inline anchors and React fallbacks still require React. Reload the page after rebuilding a shared runtime.
+- Solid owns eligible Slot lists and reconciles them by registration identity. A mixed list mounts React rows through portals into the same item anchors. Solid can mount the application root directly. Projected outlets, mixed Factories, higher-order wrappers and React fallbacks still require React. Reload the page after rebuilding a shared runtime.
 
 <a id="dev-note"></a>
 ### Dev Note

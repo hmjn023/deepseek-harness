@@ -65,7 +65,9 @@ register 调用可以用 `store: defineStore(...)` 声明 store 席位：`init` 
 
 ### 渲染器约定
 
-`renderer.ts` 携带安装约定（`SlotRenderer`、`SlotRendererHost`）以及 `StaleAuthorizationError`/`SlotOwnershipError`；ui-renderer 负责实现，并在其插件生命周期中完成安装。引擎产物与渲染器宿主约定携带裸快照 source（`getSnapshot`/`subscribe`），绝不携带 React 钩子——钩子绑定属于渲染机制。Factory 崩溃使用普通监督通道，幂等 effect 仅在 commit 后保留逐渲染位置 Store handle。
+渲染器扩展 `@deepseek-ai/dsh-client-ui-slots/client` 中的 `SlotRenderTypes`，用 `node` 声明子节点和区域渲染结果的类型。还可以用 `result` 单独声明组件返回类型。未绑定渲染器时，注册表把节点视为 `unknown`。浏览器插件导入 [UI 渲染器](../ui-renderer/README.zh.md) 的类型以使用共享绑定。独立的 Solid 渲染器可以把 `@solidjs/web` 中的 `JSX.Element` 用作节点类型。
+
+`renderer.ts` 携带安装约定（`SlotRenderer`、`SlotRendererHost`）以及 `StaleAuthorizationError`/`SlotOwnershipError`；ui-renderer 负责实现，并在其插件生命周期中完成安装。宿主提供快照源（`getSnapshot` 和 `subscribe`），渲染器绑定选择器和 Hook。Factory 崩溃使用普通监督通道，幂等 effect 仅在 commit 后保留逐渲染位置 Store handle。
 
 </details>
 
@@ -76,7 +78,7 @@ register 调用可以用 `store: defineStore(...)` 声明 store 席位：`init` 
 
 以下页面覆盖引擎、渲染器与组合模型。
 
-- [ui-renderer](../ui-renderer/README.zh.md)——实现本包安装约定的 React slot 渲染器。
+- [ui-renderer](../ui-renderer/README.zh.md)——实现本包安装约定的 浏览器渲染器。
 - [Web Client Slots](../../../docs/subsystems/slots.zh.md)——slot 所有权、扩展规则与当前层级。
 - [Web 客户端架构](../../../docs/subsystems/web-client.zh.md)——本注册表接入的加载链与对象层。
 
