@@ -1,9 +1,8 @@
-/** React-free contracts between the slot host and an installed renderer. */
+/** Contracts between the slot host and an installed renderer. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ReactNode } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
-  SessionAreaProps, SlotEntryDef, SlotScope, SlotSpec, StoredEntry, StoredFactory, Translate,
+  SessionAreaProps, SlotEntryDef, SlotNode, SlotScope, SlotSpec, StoredEntry, StoredFactory, Translate,
 } from './index.ts'
 
 /**
@@ -46,8 +45,7 @@ export function standardHookPropName(name: string): string {
 /**
  * Type-erased store instance face at the render boundary (the typed twin is
  * {@link StoreInstance}): a bare snapshot source plus the draft-stripped
- * action callbacks. No React hook crosses this boundary — the render machinery
- * binds `useStore` from the source at its own side (cached per instance);
+ * action callbacks. The renderer binds selectors or hooks to this source. Component
  * typing lands at the component boundary via {@link PropsStore}.
  */
 export interface StoreInstanceLike {
@@ -112,7 +110,7 @@ export interface SlotScopeAdapter {
    * @param props - render-prop body and empty branch.
    * @returns rendered scope area.
    */
-  renderArea?(binding: StandardSourceBinding, props: SessionAreaProps): ReactNode
+  renderArea?(binding: StandardSourceBinding, props: SessionAreaProps): SlotNode
 }
 
 /** Root standard-source contribution installed by one domain UI package. */
@@ -126,12 +124,12 @@ export interface RootStandardSourceContribution {
 export interface RenderOpts {
   entryKey?: string
   only?: string
-  fallback?: ReactNode
+  fallback?: SlotNode
   /** Opaque occurrence context consumed only by function-valued injected Hooks. */
   hookContext?: unknown
 }
 
-/** Host API the `ui-renderer` SlotRegistry presents to its React renderer. */
+/** Host API the `ui-renderer` SlotRegistry presents to its installed renderer. */
 export interface SlotRendererHost {
   /**
    * Subscribe to a key's registration changes (microtask-batched).
@@ -213,7 +211,7 @@ export interface SlotRendererHost {
     occurrence: object,
   ): StoreInstanceLike | undefined
   /**
-   * Retain an exclusive Factory Store occurrence after React commits it.
+   * Retain an exclusive Factory Store occurrence after the renderer commits it.
    * Repeated setup and cleanup preserve the occurrence's Store identity.
    * @param definition - the live Factory definition.
    * @param occurrence - identity token owned by the mounted render position.
@@ -264,7 +262,7 @@ export interface SlotRendererHost {
   locale?: LocaleFace | undefined
 }
 
-/** The installation contract between the `ui-renderer` SlotRegistry and its React renderer. */
+/** The installation contract between the `ui-renderer` SlotRegistry and its installed renderer. */
 export interface SlotRenderer {
   /**
    * Render the root slot tree over the host API (the only ctx-level entry).
@@ -272,7 +270,7 @@ export interface SlotRenderer {
    * @param ownerProps - owner props from the shell's renderSlot('root', ...) call.
    * @returns the rendered tree.
    */
-  renderRoot(host: SlotRendererHost, ownerProps: object): ReactNode
+  renderRoot(host: SlotRendererHost, ownerProps: object): SlotNode
 }
 
 /** Thrown when a retained renderSlot binding is invoked after its declaring entry was disposed. */

@@ -34,6 +34,7 @@ interface Scenario {
 const TWO_FILES = ['root-augmentation.ts', 'client-augmentation.ts'] as const
 
 const SCENARIOS: readonly Scenario[] = [
+  { name: 'Solid renderer binding', files: ['solid-renderer.ts'] },
   { name: 'package-root spelling', files: ['root-spelling.ts'] },
   { name: '/client spelling', files: ['client-spelling.ts'] },
   { name: 'both spellings in one file', files: ['mixed-spellings.ts'] },
@@ -83,7 +84,7 @@ function link(target: string, path: string): void {
 
 /**
  * Lay out one consumer project: the fixtures, a `type: module` manifest, and `node_modules` with every workspace
- * package and the React and Node type packages linked in.
+ * package, both UI runtimes' types and the Node type package linked in.
  * @param dir - Empty project directory.
  * @param replace - Package directories that replace the workspace package of the same name.
  * @returns The project directory.
@@ -92,6 +93,9 @@ function consumerProject(dir: string, replace: ReadonlyMap<string, string> = new
   cpSync(FIXTURES, dir, { recursive: true })
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ type: 'module', private: true }, null, 2)}\n`)
   for (const pkg of workspacePackages()) link(replace.get(pkg.name) ?? pkg.dir, join(dir, 'node_modules', ...pkg.name.split('/')))
+  for (const name of ['@solidjs/web', 'solid-js']) {
+    link(resolve(root, 'packages/client/ui-solid/node_modules', name), join(dir, 'node_modules', name))
+  }
   for (const types of ['react', 'react-dom', 'node']) {
     link(resolve(root, 'node_modules/@types', types), join(dir, 'node_modules/@types', types))
   }

@@ -4,7 +4,7 @@
  * kernel after the complete client roster settles.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { FC } from 'react'
+import type { FC, ReactNode } from 'react'
 import type { DocumentPortalProps } from './document-portal.tsx'
 import type { DocumentViewport } from './document-viewport.ts'
 import { createSlotRenderer } from './scoped-slots.tsx'
@@ -27,12 +27,19 @@ export interface UiRendererService {
   /**
    * Mount the assembled application into the supplied element.
    * @param container - Application mount point.
-   * @returns Disposer that unmounts the React root.
+   * @returns Disposer that unmounts the application root.
    */
   mount: (container: HTMLElement) => () => void
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  // Mixed outlets project children through the browser renderer. A native Solid
+  // view returns DOM to its owner behind this public registration boundary.
+  interface SlotRenderTypes {
+    node: ReactNode
+    result: ReturnType<FC>
+  }
+
   interface GlobalStandardProps {
     /** @returns A stable portal component for this application mount. Its native keydown handlers listen on the document. */
     useDocumentPortal: () => FC<DocumentPortalProps>

@@ -2,7 +2,7 @@
  * Slot registry pure core. Owners declare slot
  * contracts by merging into {@link SlotMap}; one `register` call contributes a
  * component AND (optionally) declares child slots, a store seat, and the
- * registrant's business face. Zero runtime dependencies (React types only).
+ * registrant's business face. The registry has no rendering runtime.
  *
  * SlotMap and the standard-kit interfaces live directly in this entry module:
  * consumer `declare module` augmentation merges with declarations lexically in
@@ -13,7 +13,6 @@
  * in THIS compilation unit (so the intersection reads as `never`), but every
  * consumer merges keys in and the intersection is what keeps them string-typed.
  * The rule fires on the empty-map view, not on real redundancy. */
-import type { FunctionComponent, ReactNode } from 'react'
 import type {
   BoundActions, HandleOf, PropsStore, SnapshotSelectorHook, StoreDecl,
 } from '@deepseek-ai/dsh-client-store'
@@ -21,6 +20,18 @@ import type { HostObservable, KeyedStandardSource } from './renderer.ts'
 
 export * from './store.ts'
 export * from './renderer.ts'
+
+/**
+ * The installed renderer supplies its node and component return types through declaration merging.
+ * A registry compiled without a renderer transports these values without interpreting them.
+ */
+export interface SlotRenderTypes {}
+
+/** A renderable child, fallback or outlet result in the installed renderer. */
+export type SlotNode = SlotRenderTypes extends { node: infer N } ? N : unknown
+
+/** Some renderers allow a component to return more than can appear directly in a child position. */
+type ComponentResult = SlotRenderTypes extends { result: infer R } ? R : SlotNode
 
 /** Slot contract table. Owners extend via declaration merging; entries are {@link SlotEntryDef}. */
 export interface SlotMap {}
@@ -265,7 +276,7 @@ export type PropsRuntime<
 export interface RenderOpts<EntryKey extends string = string> {
   entryKey?: EntryKey
   only?: string
-  fallback?: ReactNode
+  fallback?: SlotNode
   /** Type-erased runtime seat; PropsRenderSlots narrows or removes it per slot declaration. */
   hookContext?: unknown
 }
@@ -273,7 +284,7 @@ export interface RenderOpts<EntryKey extends string = string> {
 /** renderSlotChain dispatch options. */
 export interface ChainRenderOpts {
   /** The owner's fallback body, rendered when every entry's selector declines. */
-  fallback?: ReactNode
+  fallback?: SlotNode
   /** Render only the owner fallback without resolving or dispatching the chain's scope. */
   fallbackOnly?: boolean
   /**
@@ -293,7 +304,7 @@ export interface ChainRenderOpts {
  */
 export interface HocRenderOpts<EntryKey extends string = string> {
   /** Innermost content wrapped by the slot's layers. */
-  children?: ReactNode
+  children?: SlotNode
   /**
    * Dispatch key: layers registered with exactly this `key` join the wildcard
    * layers (registered without `key`); within one `id` the exact-key layer
@@ -337,7 +348,7 @@ type OrdinaryKeysOf<S extends keyof SlotMap & string> = Exclude<S, ContextualKey
  */
 type RenderSlotFn<S extends keyof SlotMap & string> =
   ([HocKeysOf<S>] extends [never] ? object : {
-    <K extends HocKeysOf<S>>(key: K, owner: OwnerOf<K>, opts?: HocRenderOpts<EntryKeyOf<K>>): ReactNode
+    <K extends HocKeysOf<S>>(key: K, owner: OwnerOf<K>, opts?: HocRenderOpts<EntryKeyOf<K>>): SlotNode
   }) &
   ([Exclude<ContextualKeysOf<S>, HocKeysOf<S>>] extends [never] ? object : {
     <
@@ -347,7 +358,7 @@ type RenderSlotFn<S extends keyof SlotMap & string> =
       key: K,
       owner: OwnerOf<K> & KeyPropsOf<K, NoInfer<EntryKey>>,
       opts: RenderOpts<EntryKey> & { hookContext: HookContextOf<K> },
-    ): ReactNode
+    ): SlotNode
   }) &
   ([OrdinaryKeysOf<S>] extends [never] ? object : {
     <
@@ -357,7 +368,7 @@ type RenderSlotFn<S extends keyof SlotMap & string> =
       key: K,
       owner: OwnerOf<K> & KeyPropsOf<K, NoInfer<EntryKey>>,
       opts?: Omit<RenderOpts<EntryKey>, 'hookContext'>,
-    ): ReactNode
+    ): SlotNode
   })
 
 /**
@@ -375,7 +386,7 @@ export type MatchedShare<E extends SlotEntryDef, M> =
  * everything inside it.
  */
 export type HocShare<E extends SlotEntryDef> =
-  E['kind'] extends 'hoc' ? { children: ReactNode } : object
+  E['kind'] extends 'hoc' ? { children: SlotNode } : object
 
 /** Props of the standard-kit SessionProvider seat. */
 export interface SessionAreaProps {
@@ -385,9 +396,9 @@ export interface SessionAreaProps {
    */
   readonly session?: SlotScopeTargetMap[keyof SlotScopeTargetMap & 'session'] | undefined
   /** No-session body (also covers a current id whose session cannot be resolved). */
-  empty?: (() => ReactNode) | undefined
+  empty?: (() => SlotNode) | undefined
   /** Session body; scoped entries apply their declared remount semantics. */
-  children: ReactNode
+  children: SlotNode
 }
 
 /**
@@ -395,7 +406,7 @@ export interface SessionAreaProps {
  * Controller binding through the renderer scope adapter; entries that declare
  * `session` or `session-maybe` children receive this component without importing it.
  */
-export type SessionProviderComponent = (props: SessionAreaProps) => ReactNode
+export type SessionProviderComponent = (props: SessionAreaProps) => SlotNode
 
 /**
  * Child-slot render share: `renderSlot` statically narrowed to the entry's
@@ -428,18 +439,16 @@ export type PropsRenderSlots<S extends keyof SlotMap & string> = {
    * @param opts - fallback body for the all-null case.
    * @returns rendered node(s).
    */
-  renderSlotChain: <K extends ChainKeysOf<S>>(key: K, owner: OwnerOf<K>, opts?: ChainRenderOpts) => ReactNode
+  renderSlotChain: <K extends ChainKeysOf<S>>(key: K, owner: OwnerOf<K>, opts?: ChainRenderOpts) => SlotNode
 }) & ([Extract<ScopeOf<S>, 'session' | 'session-maybe'>] extends [never]
   ? object
   : { SessionProvider: SessionProviderComponent })
 
 /**
- * Registration-position component shape: the bare call signature, so composed
- * constraints check through clean parameter contravariance (FC statics add
- * covariant noise rejecting legitimate narrowings). The return type is React's
- * function-component return type, so `FC`-annotated components are accepted.
+ * The bare call signature keeps registration props contravariant. Renderer-specific
+ * component statics do not participate in checking which child Slots are consumed.
  */
-export type SlotComponent<P> = (props: P) => ReturnType<FunctionComponent>
+export type SlotComponent<P> = (props: P) => ComponentResult
 
 type FactoryDefOf<F extends keyof SlotFactoryMap & string> = SlotFactoryMap[F] & SlotFactoryDef
 type FactoryInputPropsOf<F extends keyof SlotFactoryMap & string> =
@@ -524,9 +533,9 @@ export type RenderFactorySlot = <F extends keyof SlotFactoryMap & string>(
   props: FactoryInputPropsOf<F>,
   options?: {
     slots?: Partial<{ [N in FactoryLocalNameOf<F>]: FactoryLocalComponent<F, N> }>
-    fallback?: ReactNode
+    fallback?: SlotNode
   },
-) => ReactNode
+) => SlotNode
 
 /** Factory rendering capability supplied to every renderer-created Component. */
 export interface PropsRenderFactories {
@@ -1086,7 +1095,7 @@ export class SlotCore {
   }
 
   /** Register one reusable Factory definition. */
-  readonly registerFactory: RegisterFactory = ((rawOptions: object, component: unknown): (() => void) => {
+  readonly registerFactory: RegisterFactory = (rawOptions: object, component: unknown): (() => void) => {
     const options = rawOptions as Omit<StoredFactory, 'component'>
     const record = this.factoryRecord(options.name)
     if (record.definition !== undefined) {
@@ -1143,7 +1152,7 @@ export class SlotCore {
       }
       this.releaseChildren(definition.children)
     }
-  }) as RegisterFactory
+  }
 
   /**
    * Read one registered Factory definition.

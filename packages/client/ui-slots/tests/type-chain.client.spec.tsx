@@ -3,10 +3,9 @@
 // key-set containment, store share matching, inject face completeness — plus
 // the full positive chain. Bodies with @ts-expect-error sites never run.
 import { describe, expect, it } from 'vitest'
-import type { FC, ReactNode } from 'react'
 import type {
   BoundActions, DefineStore, FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
-  PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotComponent, SlotHookFactory,
+  PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotComponent, SlotHookFactory, SlotNode,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 
@@ -122,31 +121,31 @@ const CONTEXT_INJECT: ContextInjected = {
 }
 
 // Component fixtures (never rendered; the register call sites are the test).
-declare function Frame(props: FrameProps): ReactNode
-declare function Conv(props: ConvProps): ReactNode
-declare function Details(props: PropsRuntime<'chain.conv'> & PropsStore<ChatHandle>): ReactNode
-declare function Tool(props: PropsRuntime<'chain.tools'>): ReactNode
-declare function Over(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side' | 'chain.conv'>): ReactNode
-declare function NoDecl(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side'>): ReactNode
-declare function Blind(props: PropsRuntime<'chain.frame'>): ReactNode
-// React 19's `FC` returns `ReactNode | Promise<ReactNode>`; the children check must still apply to it.
-declare const FcBlind: FC<PropsRuntime<'chain.frame'>>
-declare function WrongStore(props: PropsRuntime<'chain.conv'> & PropsStore<ReturnType<typeof createPanelStore>>): ReactNode
-declare function Needs(props: PropsRuntime<'chain.conv'> & { send: (t: string) => void }): ReactNode
-declare function ContextOwner(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.context'>): ReactNode
-declare function ContextReader(props: ContextProps): ReactNode
-declare function Takeover(props: PropsRuntime<'chain.takeover'> & { matched: Item }): ReactNode
-declare function WideTakeover(props: PropsRuntime<'chain.takeover'> & { matched: Item | string }): ReactNode
-declare function NarrowTakeover(props: PropsRuntime<'chain.takeover'> & { matched: { kind: 'q'; id: string; extra: number } }): ReactNode
-declare function FactoryBody(props: FactoryComponentPropsOf<'chain.factory'>): ReactNode
-declare function FactoryViews(props: FactoryLocalComponentPropsOf<'chain.factory', 'views'>): ReactNode
+declare function Frame(props: FrameProps): SlotNode
+declare function Conv(props: ConvProps): SlotNode
+declare function Details(props: PropsRuntime<'chain.conv'> & PropsStore<ChatHandle>): SlotNode
+declare function Tool(props: PropsRuntime<'chain.tools'>): SlotNode
+declare function Over(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side' | 'chain.conv'>): SlotNode
+declare function NoDecl(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.side'>): SlotNode
+declare function Blind(props: PropsRuntime<'chain.frame'>): SlotNode
+// The full component return type must retain the children check.
+declare const TypedBlind: SlotComponent<PropsRuntime<'chain.frame'>>
+declare function WrongStore(props: PropsRuntime<'chain.conv'> & PropsStore<ReturnType<typeof createPanelStore>>): SlotNode
+declare function Needs(props: PropsRuntime<'chain.conv'> & { send: (t: string) => void }): SlotNode
+declare function ContextOwner(props: PropsRuntime<'chain.frame'> & PropsRenderSlots<'chain.context'>): SlotNode
+declare function ContextReader(props: ContextProps): SlotNode
+declare function Takeover(props: PropsRuntime<'chain.takeover'> & { matched: Item }): SlotNode
+declare function WideTakeover(props: PropsRuntime<'chain.takeover'> & { matched: Item | string }): SlotNode
+declare function NarrowTakeover(props: PropsRuntime<'chain.takeover'> & { matched: { kind: 'q'; id: string; extra: number } }): SlotNode
+declare function FactoryBody(props: FactoryComponentPropsOf<'chain.factory'>): SlotNode
+declare function FactoryViews(props: FactoryLocalComponentPropsOf<'chain.factory', 'views'>): SlotNode
 declare function NarrowFactoryViews(
   props: FactoryLocalComponentPropsOf<'chain.factory', 'views'> & { missing: boolean },
-): ReactNode
-declare function OverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.overlap'>): ReactNode
-declare function LocalOverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.local-overlap'>): ReactNode
-declare function BadChildFactory(props: FactoryComponentPropsOf<'chain.factory.bad-child'>): ReactNode
-declare function FactoryStoreBody(props: FactoryComponentPropsOf<'chain.factory.factory-store'>): ReactNode
+): SlotNode
+declare function OverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.overlap'>): SlotNode
+declare function LocalOverlappingFactory(props: FactoryComponentPropsOf<'chain.factory.local-overlap'>): SlotNode
+declare function BadChildFactory(props: FactoryComponentPropsOf<'chain.factory.bad-child'>): SlotNode
+declare function FactoryStoreBody(props: FactoryComponentPropsOf<'chain.factory.factory-store'>): SlotNode
 
 describe('terminal-design type chain', () => {
   it('holds the positive chain and the compile-time negatives', () => {
@@ -218,7 +217,7 @@ describe('terminal-design type chain', () => {
 
       // hoc share: a layer component receives the owner props plus children; renderSlot takes optional
       // { children } for hoc keys.
-      const Layer: SlotComponent<PropsRuntime<'chain.layer'> & { children: ReactNode }> = ({ children }) => children
+      const Layer: SlotComponent<PropsRuntime<'chain.layer'> & { children: SlotNode }> = ({ children }) => children
       core.register({ name: 'chain.layer', id: 'frame', order: 1 }, Layer)
       const layerSlots: PropsRenderSlots<'chain.layer' | 'chain.conv'> = null as never
       void layerSlots.renderSlot('chain.layer', { tone: 'calm' }, { children: null })
@@ -266,8 +265,8 @@ describe('terminal-design type chain', () => {
       // children declared but component consumes no renderSlot.
       // @ts-expect-error children declared, component consumes no renderSlot
       core.register({ name: 'chain.frame', children: { 'chain.side': { kind: 'single', scope: 'root' } } }, Blind)
-      // @ts-expect-error an FC-typed component consuming no renderSlot is rejected the same way
-      core.register({ name: 'chain.frame', children: { 'chain.side': { kind: 'single', scope: 'root' } } }, FcBlind)
+      // @ts-expect-error a renderer-typed component consuming no renderSlot is rejected the same way
+      core.register({ name: 'chain.frame', children: { 'chain.side': { kind: 'single', scope: 'root' } } }, TypedBlind)
 
       // store share mismatch.
       // @ts-expect-error component's store share doesn't match the declared handle

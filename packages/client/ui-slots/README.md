@@ -65,7 +65,9 @@ The ordinary Slot design is one table: declaration = render authorization = runt
 
 ### The renderer contract
 
-`renderer.ts` carries the installation contract (`SlotRenderer`, `SlotRendererHost`) plus `StaleAuthorizationError`/`SlotOwnershipError`; ui-renderer owns both the implementation and its plugin-lifecycle installation. Engine products and the renderer host contract carry bare snapshot sources (`getSnapshot`/`subscribe`), never React hooks — hook binding belongs to the render machinery. Factory crashes use the ordinary supervision channel, and an idempotent effect retains per-position Store handles only after commit.
+The renderer extends `SlotRenderTypes` in `@deepseek-ai/dsh-client-ui-slots/client` with a `node` type for children and outlet results. It can declare a separate `result` type for component returns. The registry treats an unbound node as `unknown`. Browser plugins import the [UI renderer](../ui-renderer/README.md) types to use the shared browser binding. A standalone Solid renderer can specify `JSX.Element` from `@solidjs/web` as its node type.
+
+`renderer.ts` carries the installation contract (`SlotRenderer`, `SlotRendererHost`) plus `StaleAuthorizationError`/`SlotOwnershipError`; ui-renderer owns both the implementation and its plugin-lifecycle installation. The host supplies snapshot sources (`getSnapshot` and `subscribe`). The renderer binds selectors and hooks. Factory crashes use the ordinary supervision channel, and an idempotent effect retains per-position Store handles only after commit.
 
 </details>
 
@@ -76,7 +78,7 @@ The ordinary Slot design is one table: declaration = render authorization = runt
 
 These pages cover the engine, the renderer, and the composition model.
 
-- [ui-renderer](../ui-renderer/README.md) — the React slot renderer implementing this package's install contract.
+- [ui-renderer](../ui-renderer/README.md) — the browser renderer implementing this package's install contract.
 - [Web Client Slots](../../../docs/subsystems/slots.md) — slot ownership, extension rules, and the shipped hierarchy.
 - [Web client architecture](../../../docs/subsystems/web-client.md) — the loading chain and object layer this registry plugs into.
 

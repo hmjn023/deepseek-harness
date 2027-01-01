@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { onCleanup } from 'solid-js'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, type FC, type ReactNode } from 'react'
+import type { SlotComponent, SlotNode } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createClientModuleSystem, type ClientModuleLoader, type ClientModuleLoaderTarget } from '@deepseek-ai/dsh-client-modules/client'
 import { SlotRegistry } from '../src/client/registry.ts'
 import type { SlotScopeAdapter, StandardSourceBinding } from '../src/client/index.ts'
@@ -379,4 +380,10 @@ it('owns the boot container in Solid and releases projected children on unmount'
   act(() => { unmount() })
   expect(released).toHaveBeenCalledOnce()
   expect(el.childNodes).toHaveLength(0)
+})
+
+it('preserves the mixed renderer child and function component contracts', () => {
+  expectTypeOf<SlotNode>().toEqualTypeOf<ReactNode>()
+  expectTypeOf<FC<{ id: string }>>().toExtend<SlotComponent<{ id: string }>>()
+  expectTypeOf<() => { invalid: true }>().not.toExtend<SlotComponent<object>>()
 })
