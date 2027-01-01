@@ -1,5 +1,5 @@
 ---
-description: "浏览器 UI 渲染器：普通 Slot 与可复用 Component Factory 的 React 绑定、ctx.uiRenderer 与组装后的 dsh Web 应用根。"
+description: "浏览器 UI 渲染器：Slot 与可复用 Component Factory 的 Solid 和 React 绑定、ctx.uiRenderer 与组装后的 dsh Web 应用根。"
 kind: "package-reference"
 ---
 
@@ -54,7 +54,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-本包实现一条边界：对象层（运行时，无 React）拥有业务状态；这里是 ctx 到 React 集成唯一发生的位置——slot 渲染器、`SessionProvider` 与 `useSyncExternalStore` 适配器。
+业务状态由对象层管理。Solid 选择器与 React Hook 对同一个可观察源共享一份惰性订阅。最后一个消费者退出时释放订阅。Solid 选择器在订阅后再次读取快照，避免漏掉挂载期间的更新。React 调用方通过 `useSyncExternalStore` 同步读取。
 
 ### 激活与挂载
 
@@ -64,7 +64,9 @@ kind: "package-reference"
 
 ### Slot 绑定
 
-`createSlotRenderer` 把 slot 注册表连接到 React：普通 entry list 与 Factory definition 成为响应式 source，每个 outlet 或 occurrence 经已安装的渲染器渲染。业务插件通过带类型的 `hooks` 传递裸 observable source；渲染器经 uSES 适配器在渲染位置完成绑定。Factory Store factory 保持 lazy，直到 occurrence 首次物化时才创建 handle；其 exclusive handle 拒绝持久化，渲染期记录保持弱引用，幂等 effect 仅强引用 mounted occurrences，同时在 effect replay 期间保留 identity。Factory 错误使用普通监督通道且不会 abdicate 共享 definition：definition 及其 fallback 局部 Component 的失败归属 definition，调用方所选局部 Component 的失败归属调用方 registration，每个边界随自身 scope incarnation 重置。
+`createSlotRenderer` 为两种运行时使用相同的选举规则。根作用域下没有回退内容或 Slot 注入 Hook 的块级列表由 Solid 管理。各行以注册对象为键，插入相邻行时保留焦点。React 条目通过 portal 保留原有的上下文。在根作用域或 Session 作用域内，仅包含 Solid 视图的块级出口也能显示 single、keyed 和 chain 的获选条目。可选作用域的视图在首次选中 Session 时保留原实例。即使 Session ID 不变，新的 Session 实例也会释放旧视图。参见 [Solid 集成](../ui-solid/README.zh.md)。
+
+Factory Store factory 保持 lazy，直到 occurrence 首次物化时才创建 handle；其 exclusive handle 拒绝持久化，渲染期记录保持弱引用，幂等 effect 仅强引用 mounted occurrences，同时在 effect replay 期间保留 identity。Factory 错误使用普通监督通道且不会 abdicate 共享 definition：definition 及其 fallback 局部 Component 的失败归属 definition，调用方所选局部 Component 的失败归属调用方 registration，每个边界随自身 scope incarnation 重置。
 
 ### 身份
 

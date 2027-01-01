@@ -11,9 +11,11 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render } from '@testing-library/react'
 import {
-  SlotCore, StaleAuthorizationError, type PropsRenderSlots, type SlotRendererHost,
-  type SlotScopeAdapter, type StandardSourceBinding,
+  SlotCore, StaleAuthorizationError, type PropsRenderSlots,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { flush, onCleanup } from 'solid-js'
+import { hostOver } from './slot-host.ts'
+import { solidLeaf } from '../src/client/solid-leaf.ts'
 import { createSlotRenderer } from '../src/client/scoped-slots.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -27,44 +29,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 type FrameSlots = PropsRenderSlots<'spec.single' | 'spec.list'>
-
-/** Passthrough host over the real core (store/session seats unused here). */
-function hostOver(core: SlotCore): SlotRendererHost {
-  const absentBinding: StandardSourceBinding = {
-    key: undefined,
-    hooks: {},
-    keyedHooks: {},
-    props: {},
-  }
-  const bindingSource = {
-    getSnapshot: () => absentBinding,
-    subscribe: () => () => {},
-  }
-  const sessionAdapter: SlotScopeAdapter = {
-    current: bindingSource,
-    bindingSource: () => bindingSource,
-  }
-  return {
-    subscribe: (key, fn) => core.subscribe(key, fn),
-    getVersion: key => core.getVersion(key),
-    entriesOf: key => core.entries(key),
-    entriesOfSlot: key => core.entriesOfSlot(key),
-    reportEntryError: (key, entry, error, info) => { core.reportEntryError(key, entry, error, info) },
-    reportFactoryError: (name, definition, error) => { core.reportFactoryError(name, definition, error) },
-    specOf: key => core.specDynamic(key),
-    isLive: entry => core.isLive(entry),
-    storeOf: () => undefined,
-    factoryStoreOf: () => undefined,
-    retainFactoryOccurrence: () => () => {},
-    subscribeFactory: (name, fn) => core.subscribeFactory(name, fn),
-    getFactoryVersion: name => core.factoryVersion(name),
-    factoryOf: name => core.factory(name),
-    isFactoryLive: definition => core.isFactoryLive(definition),
-    root: bindingSource,
-    scopeRevision: { getSnapshot: () => 0, subscribe: () => () => {} },
-    scope: () => sessionAdapter,
-  }
-}
 
 /** Register the root frame (declaring both child keys) and mount the renderer. */
 function mountFrame(core: SlotCore, body: (renderSlot: FrameSlots['renderSlot']) => React.ReactNode) {
@@ -210,4 +174,92 @@ describe('createSlotRenderer over the real SlotCore', () => {
     dispose()
     expect(() => captured!('spec.single', {})).toThrow(StaleAuthorizationError)
   })
+})
+
+it('runs native rows directly, preserves sibling owners and hands mixed lists back to the host', async () => {
+  const core = new SlotCore()
+  const { view, dispose } = mountFrame(core, renderSlot => renderSlot('spec.list', {}))
+  let mounted = 0
+  const Row = solidLeaf('native', () => {
+    mounted++
+    onCleanup(() => { mounted-- })
+    return document.createElement('input')
+  })
+  const register = (id: string, order: number) => core.register({ name: 'spec.list', id, order }, Row)
+  let removeFirst = () => {}
+  let removeSecond = () => {}
+  let removeLegacy = () => {}
+  try {
+    await act(async () => { removeSecond = register('second', 2) })
+    flush()
+    const input = view.getByRole('textbox')
+    input.focus()
+    expect(mounted).toBe(1)
+    await act(async () => { removeFirst = register('first', 1) })
+    flush()
+    expect(view.getAllByRole('textbox')[1]).toBe(input)
+    expect(document.activeElement).toBe(input)
+    expect(mounted).toBe(2)
+    await act(async () => { removeFirst() })
+    flush()
+    expect(view.getByRole('textbox')).toBe(input)
+    expect(mounted).toBe(1)
+    await act(async () => {
+      removeLegacy = core.register({ name: 'spec.list', id: 'external' }, () => <b>external</b>)
+    })
+    flush()
+    expect(view.getByText('external')).toBeTruthy()
+    expect(view.getByRole('textbox')).toBe(input)
+    expect(document.activeElement).toBe(input)
+    expect(view.getAllByRole('textbox')).toHaveLength(1)
+    expect(mounted).toBe(1)
+    await act(async () => { removeLegacy() })
+    flush()
+    expect(view.queryByText('external')).toBeNull()
+    expect(view.getByRole('textbox')).toBe(input)
+    expect(mounted).toBe(1)
+  } finally {
+    view.unmount()
+    removeFirst()
+    removeSecond()
+    removeLegacy()
+    dispose()
+  }
+  expect(mounted).toBe(0)
+})
+
+it('reports a failed Solid winner once, elects its successor and retains the exhausted cell', async () => {
+  const core = new SlotCore()
+  const { view, dispose } = mountFrame(core, renderSlot => renderSlot('spec.single', {}))
+  const report = vi.fn()
+  const stop = core.onEntryError(report)
+  const error = new Error('broken Solid view')
+  const fail = solidLeaf(undefined, () => { throw error })
+  const survivor = solidLeaf(undefined, () => 'survivor')
+  let removeBroken = () => {}
+  let removeGood = () => {}
+  try {
+    await act(async () => {
+      removeBroken = core.register({ name: 'spec.single', priority: -1 }, fail)
+      removeGood = core.register({ name: 'spec.single' }, survivor)
+    })
+    flush()
+    await act(async () => { await Promise.resolve() })
+    flush()
+    expect(report).toHaveBeenCalledTimes(1)
+    expect(report.mock.calls[0]?.[2]).toBe(error)
+    expect(view.container.textContent).toBe('survivor')
+    await act(async () => { removeGood() })
+    flush()
+    expect(view.container.querySelector('[data-slot-error="spec.single"]')).not.toBeNull()
+    await act(async () => { removeBroken() })
+    flush()
+    expect(view.container.querySelector('[data-slot-error]')).toBeNull()
+  } finally {
+    view.unmount()
+    stop()
+    removeGood()
+    removeBroken()
+    dispose()
+  }
 })

@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-renderer",
-  "description": "Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root",
+  "description": "Browser UI renderer: Solid and React slot bindings, ctx.uiRenderer, and the assembled application root",
   "version": "0.4.0-rc.1",
   "publishConfig": {
     "access": "public"
@@ -46,12 +46,10 @@
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-client-modules": "workspace:*",
-    "@types/use-sync-external-store": "^1.5.0",
     "@solidjs/web": "2.0.6",
     "solid-js": "2.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "use-sync-external-store": "1.7.0",
     "@deepseek-ai/dsh-package-manifest": "workspace:*"
   },
   "files": [

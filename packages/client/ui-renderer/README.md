@@ -1,5 +1,5 @@
 ---
-description: "Browser UI renderer: React bindings for ordinary Slots and reusable Component Factories, ctx.uiRenderer, and the assembled dsh web application root."
+description: "Browser UI renderer: Solid and React bindings for Slots and reusable Component Factories, ctx.uiRenderer, and the assembled dsh web application root."
 kind: "package-reference"
 ---
 
@@ -54,7 +54,7 @@ If a selected stylesheet is missing, check the browser console for its package a
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The package realizes one boundary: the object layer (runtime, React-free) owns business state; this renderer is the only place ctx-to-React integration happens — slot renderer, `SessionProvider`, and the `useSyncExternalStore` adapter.
+The object layer owns business state. The renderer shares one lazy subscription per observable across Solid selectors and React hooks. Closing the last consumer releases that subscription. A Solid selector reads the source again after subscribing to catch writes during mounting. React callers keep synchronous reads through `useSyncExternalStore`.
 
 ### Activation and mount
 
@@ -64,7 +64,9 @@ Each installed `<style>` carries `data-plugin` (package) and `data-path` (that s
 
 ### Slot bindings
 
-`createSlotRenderer` connects the slot registry to React: ordinary entry lists and Factory definitions become reactive sources, and each outlet or occurrence renders through the installed renderer. Business plugins pass bare observable sources through typed `hooks`; the renderer binds them at the render position via the uSES adapter. A Factory Store factory stays lazy until an occurrence first materializes; its exclusive handle rejects persistence, render-time records stay weak, and an idempotent effect strongly retains only mounted occurrences while preserving identity across effect replay. Factory errors use the ordinary supervision channel without abdicating the shared definition: the definition and its fallback local Components report against the definition, caller-selected local Components report against the caller registration, and each boundary resets with its own scope incarnation.
+`createSlotRenderer` uses the same election rules for both runtimes. Solid reconciles root-scoped block lists without fallback content or injected slot hooks. Each row is keyed by its registration, so inserting a sibling preserves focus. React entries keep their provider tree through portals. Block outlets with only Solid views can also render single, keyed and chain winners in root and Session scopes. Optional views adopt their first Session in place. A new Session generation disposes the previous view even when the Session ID is unchanged. See [Solid integration](../ui-solid/README.md).
+
+A Factory Store factory stays lazy until an occurrence first materializes; its exclusive handle rejects persistence, render-time records stay weak, and an idempotent effect strongly retains only mounted occurrences while preserving identity across effect replay. Factory errors use the ordinary supervision channel without abdicating the shared definition: the definition and its fallback local Components report against the definition, caller-selected local Components report against the caller registration, and each boundary resets with its own scope incarnation.
 
 ### Identity
 

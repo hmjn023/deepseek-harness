@@ -73,7 +73,7 @@ pnpm exec vitest run packages/client/ui-settings-session-log/tests packages/clie
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 桥接层仅支持叶子视图。Slot 树和应用根节点仍由 React 管理，已迁移的卡片、设置行和通知内容由 Solid 管理。重新构建共享运行时后请刷新页面。
+- Solid 按注册对象的身份管理符合条件的 Slot 列表。混合列表通过 portal 把 React 行挂到对应的条目锚点中。应用根节点、组件工厂、高阶包装器、行内锚点及 React 回退内容仍依赖 React。重新构建共享运行时后请刷新页面。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { createRoot, flush } from 'solid-js'
+import { bindSolidSelector } from '../src/client/solid-selector.ts'
 import { StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
@@ -127,4 +129,30 @@ describe('bindSnapshotSelector', () => {
     // Same snapshot + same selector reference: no recompute beyond bookkeeping.
     expect(sel.mock.calls.length).toBeLessThanOrEqual(calls + 1)
   })
+})
+
+it('shares one upstream listener with Solid and keeps it alive until the last owner closes', () => {
+  const { source, set, stats } = makeSource({ a: 1, b: 2 })
+  const { dispose, selected } = createRoot(dispose => ({
+    dispose, selected: bindSolidSelector(() => source)(value => value.a),
+  }))
+  flush()
+  const probe = { renders: 0, value: 0 }
+  const view = render(<Harness useSelector={bindSnapshotSelector(source)} sel={s => s.a} probe={probe} />)
+  try {
+    expect(stats.subscribeCalls).toBe(1)
+    act(() => { set({ a: 3, b: 4 }) })
+    flush()
+    expect(probe.value).toBe(3)
+    expect(selected()).toBe(3)
+    view.unmount()
+    expect(stats.active).toBe(1)
+    set({ a: 5, b: 6 })
+    flush()
+    expect(selected()).toBe(5)
+  } finally {
+    view.unmount()
+    dispose()
+  }
+  expect(stats.active).toBe(0)
 })

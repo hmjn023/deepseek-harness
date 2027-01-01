@@ -73,7 +73,7 @@ None. Rendering does not change model input.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The bridge supports leaf views only. React still owns the Slot tree and application root. Solid manages the contents of migrated cards, rows and notifications. Reload the page after rebuilding a shared runtime.
+- Solid owns eligible Slot lists and reconciles them by registration identity. A mixed list mounts React rows through portals into the same item anchors. The application root, component factories, higher-order wrappers, inline anchors and React fallbacks still require React. Reload the page after rebuilding a shared runtime.
 
 <a id="dev-note"></a>
 ### Dev Note

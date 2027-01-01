@@ -103,7 +103,7 @@ describe('useMediaQuery', () => {
     }
   })
 
-  it('shares one list per query and removes its listener after the last reader unmounts', async () => {
+  it('shares one native listener per query until the last reader unmounts', async () => {
     const { lists, matchMedia } = stubMatchMedia()
     const runtime = await bench()
     try {
@@ -116,7 +116,7 @@ describe('useMediaQuery', () => {
       const [list] = lists
       if (list === undefined) throw new Error('expected one media query list')
       expect(list.media).toBe('(prefers-reduced-motion: reduce)')
-      expect(list.listeners.size).toBe(2)
+      expect(list.listeners.size).toBe(1)
       change(list, true)
       expect(view.container.textContent).toBe('matchmatch')
 
@@ -124,6 +124,8 @@ describe('useMediaQuery', () => {
       await runtime.flush()
       expect(view.container.textContent).toBe('match')
       expect(list.listeners.size).toBe(1)
+      change(list, false)
+      expect(view.container.textContent).toBe('miss')
       disposeSecond()
       await runtime.flush()
       expect(view.container.textContent).toBe('')

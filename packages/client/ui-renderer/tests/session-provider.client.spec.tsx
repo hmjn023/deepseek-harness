@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { createEffect, flush, onCleanup } from 'solid-js'
+import { solidLeaf } from '../src/client/solid-leaf.ts'
+import type { SolidSelector } from '../src/client/solid-selector.ts'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +13,7 @@ import type {
   SlotRendererHost, SlotScopeAdapter, StandardSourceBinding,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import { renderSessionArea } from '../../ui-session/src/client/session-provider.tsx'
+import { renderSessionArea } from '../../ui-session/src/client/session-provider.ts'
 import { createSlotRenderer } from '../src/client/scoped-slots.tsx'
 
 const roots: Context[] = []
@@ -271,4 +274,77 @@ describe('SessionProvider', () => {
     expect(() => render(<>{createSlotRenderer().renderRoot(h.host, {})}</>))
       .toThrow(/does not provide its area renderer/)
   })
+})
+
+it('releases the Solid store owner when a Session changes or reopens with the same id', () => {
+  const h = makeHost((renderSlot, Provider, reference) =>
+    <Provider session={reference}>{renderSlot('k.session', {})}</Provider>)
+  const first = h.addSession('first')
+  h.addSession('second')
+  const old = { ...observable(1), actions: {} }
+  const other = { ...observable(2), actions: {} }
+  const reopened = { ...observable(3), actions: {} }
+  h.host.storeOf = (_entry, binding) => {
+    if (!binding) return undefined
+    if (binding.ctx === first.binding.ctx) return old
+    return binding.key === 'first' ? reopened : other
+  }
+  const closed: string[] = []
+  const component = solidLeaf<{ sessionId: string; selectStore: SolidSelector<number> }>(undefined, (props) => {
+    const id = props().sessionId
+    const count = props().selectStore(value => value)
+    const text = document.createTextNode('')
+    createEffect(count, (value) => { text.data = `${id}:${value}` })
+    onCleanup(() => { closed.push(id) })
+    return text
+  })
+  h.registerSession({ component, options: {} })
+  h.current.set('first')
+  const view = render(<>{createSlotRenderer().renderRoot(h.host, {})}</>)
+  flush()
+  expect(view.container.textContent).toBe('first:1')
+  old.set(8)
+  flush()
+  expect(view.container.textContent).toBe('first:8')
+  h.addSession('first')
+  act(() => { h.current.set('first') })
+  old.set(9)
+  flush()
+  expect(view.container.textContent).toBe('first:3')
+  act(() => { h.current.set('second') })
+  flush()
+  expect(view.container.textContent).toBe('second:2')
+  view.unmount()
+  expect(closed).toEqual(['first', 'first', 'second'])
+})
+
+it.each([false, true])('adopts the first Session source without losing the Solid DOM (fallback %s)', (fallback) => {
+  const h = makeHost((renderSlot, Provider, reference) => {
+    const outlet = renderSlot as (key: string, props: object, opts?: { fallback: ReactNode }) => ReactNode
+    const body = outlet('k.session', {}, fallback ? { fallback: <i>empty</i> } : undefined)
+    return <Provider session={reference} empty={() => body}>{body}</Provider>
+  }, { optional: true })
+  const component = solidLeaf<{
+    selectSession: (read: (value: { sid: string }) => string) => () => string | undefined
+  }>(undefined, (props) => {
+    const id = props().selectSession(value => value.sid)
+    const button = document.createElement('button')
+    createEffect(id, (value) => { button.textContent = value ?? 'blank' })
+    return button
+  })
+  h.registerSession({ component, options: {} })
+  h.addSession('first')
+  h.addSession('second')
+  const view = render(<>{createSlotRenderer().renderRoot(h.host, {})}</>)
+  flush()
+  const original = view.getByRole('button', { name: 'blank' })
+  act(() => { h.current.set('first') })
+  flush()
+  expect(view.getByRole('button', { name: 'first' })).toBe(original)
+  act(() => { h.current.set('second') })
+  flush()
+  expect(view.getByRole('button', { name: 'second' })).not.toBe(original)
+  act(() => { h.current.set(undefined) })
+  flush()
+  expect(view.getByRole('button', { name: 'blank' })).not.toBe(original)
 })

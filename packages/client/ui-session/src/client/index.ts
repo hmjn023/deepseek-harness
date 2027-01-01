@@ -26,7 +26,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only service merge for ctx.slots.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { renderSessionArea } from './session-provider.tsx'
+import { renderSessionArea } from './session-provider.ts'
 
 /** Selector hook over the Session Controller list and current selection. */
 export type UseSessions = SnapshotSelectorHook<SessionListState>

@@ -3,22 +3,27 @@
  * authorization, and entry boundaries contain registrant failures.
  */
 import {
-  Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
+  Component, createContext, createRef, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type FC, type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   SlotOwnershipError, StaleAuthorizationError, standardHookPropName,
   type ChainRenderOpts, type HocRenderOpts, type HostObservable, type KeyedStandardSource, type LocaleFace,
   type RenderFactorySlot, type RenderOpts,
   type ScopedStandardSourceBinding, type SessionAreaProps, type SessionProviderComponent, type SlotRenderer,
   type SlotEntryDef, type SlotRendererHost, type SlotScope, type SlotScopeAdapter, type SlotSpec, type StandardSourceBinding,
-  type StoredEntry, type StoredFactory, type Translate,
+  type StoredEntry, type StoredFactory,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   HostContext, RootStandardProvider, ScopeBindingProvider, ScopeProvider,
   keyedObservableHook, maybeObservableHook, observableHook, useHost, useRootBinding,
   useScopeBinding,
 } from './bindings.tsx'
+import { localeSeat, noLocale } from './locale.ts'
+import { selectSlotRows } from './slot-selection.ts'
+import { hasSolidViews, isSolidEntry, mountSolidSlot, type SolidOutletInput } from './solid-slot.solid.tsx'
+import { registryVersion } from './snapshot.ts'
 import { SlotAssemblyError } from './errors.ts'
 
 type InjectedProps = Record<string, unknown>
@@ -316,72 +321,8 @@ function cachedSessionMaybeInject(
   return props
 }
 
-/**
- * Locale `t` seat bindings, cached per (face, namespace, revision). The
- * revision is part of the cache key ON PURPOSE: a locale switch mints a NEW
- * function reference per namespace, so `React.memo` components taking `t`
- * re-render through ordinary shallow comparison — freshness rides identity,
- * no extra invalidation channel. Within one revision the reference is stable
- * (memoized children do not churn on unrelated re-renders).
- */
-const localeSeatCache = new WeakMap<LocaleFace, Map<string, { revision: number; t: Translate }>>()
-
-function localeSeat(face: LocaleFace, ns: string): Translate {
-  let perNs = localeSeatCache.get(face)
-  if (!perNs) {
-    perNs = new Map()
-    localeSeatCache.set(face, perNs)
-  }
-  const revision = face.getSnapshot().revision
-  const cached = perNs.get(ns)
-  if (cached && cached.revision === revision) return cached.t
-  const bound = face.bind(ns)
-  // Fresh wrapper per revision: bind() itself may return a stable reference.
-  const t: Translate = (key, params) => bound(key, params)
-  perNs.set(ns, { revision, t })
-  return t
-}
-
-const noopSubscribe = (): (() => void) => () => {}
-const zeroRevision = (): number => 0
-
-/**
- * Per-face subscribe/getSnapshot closure pair. Cached by face identity: the
- * face is one global source shared by every outlet, and uSES resubscribes
- * whenever the subscribe reference changes — fresh closures per render would
- * churn one unsubscribe/resubscribe pair per outlet per render.
- */
-const localeSubscriptionCache = new WeakMap<LocaleFace, {
-  subscribe: (fn: () => void) => () => void
-  getRevision: () => number
-}>()
-
-function localeSubscription(face: LocaleFace): { subscribe: (fn: () => void) => () => void; getRevision: () => number } {
-  let cached = localeSubscriptionCache.get(face)
-  if (!cached) {
-    cached = {
-      subscribe: fn => face.subscribe(fn),
-      getRevision: () => face.getSnapshot().revision,
-    }
-    localeSubscriptionCache.set(face, cached)
-  }
-  return cached
-}
-
-/**
- * Subscribe an outlet to the installed locale face's revision (0 while none
- * is installed — exactly one uSES call either way, keeping hook order
- * stable). Every outlet re-renders on a locale switch; entry bodies then
- * re-derive their `t` seat at the new revision. The face must be installed
- * before the first render that needs it — a face appearing later has no
- * notification channel to already-mounted outlets.
- */
 function useLocaleRevision(face: LocaleFace | undefined): number {
-  const subscription = face !== undefined ? localeSubscription(face) : undefined
-  return useSyncExternalStore(
-    subscription?.subscribe ?? noopSubscribe,
-    subscription?.getRevision ?? zeroRevision,
-  )
+  return observableHook(face ?? noLocale)(snapshot => snapshot.revision)
 }
 
 /**
@@ -568,11 +509,7 @@ function scopeAreaProvider(adapter: SlotScopeAdapter): SessionProviderComponent 
     const inherited = useScopeBinding()
     const explicit = Object.hasOwn(props, 'session')
     const source = adapter.bindingSource(props.session)
-    const resolved = useSyncExternalStore(
-      listener => source.subscribe(listener),
-      () => source.getSnapshot(),
-      () => source.getSnapshot(),
-    )
+    const resolved = observableHook(source)(value => value)
     const binding = explicit ? resolved : inherited
     return (
       <ScopeBindingProvider binding={binding}>
@@ -620,6 +557,13 @@ function standardKit(
     // subscribe); the useStore hook binds here, cached per instance.
     kit['useStore'] = observableHook(store)
     kit['actions'] = store.actions
+  }
+  if (isSolidEntry(entry)) {
+    // Carry raw sources through the compatibility boundary for inline and fallback outlets.
+    // The bridge consumes this private field before handing business props to the view.
+    kit['__solidSources'] = { hooks: {
+      ...rootBinding.hooks, ...scopeBinding?.hooks, ...(store ? { store } : {}),
+    } }
   }
   if (entry.children !== undefined) {
     kit['renderSlot'] = boundRenderSlot(host, entry)
@@ -1028,10 +972,7 @@ function FactoryOutlet({ name, inputProps, slots: selected = EMPTY_FACTORY_SELEC
   const ancestors = useContext(FactoryAncestryContext)
   const binding = useScopeBinding()
   const maybeEpoch = useMaybeIncarnation(binding)
-  const version = useSyncExternalStore(
-    listener => host.subscribeFactory(name, listener),
-    () => host.getFactoryVersion(name),
-  )
+  const version = observableHook(registryVersion(host, name, 'factory'))(value => value)
   const definition = host.factoryOf(name)
   const nextAncestors = useMemo(() => new Set(ancestors).add(name), [ancestors, name])
   if (definition === undefined) return <>{fallback ?? null}</>
@@ -1364,6 +1305,88 @@ function HocOutlet({ ownerProps, renderLayers, children }: {
  */
 const ANCHOR_STYLE = { display: 'contents' } as const
 
+/** The surrounding tree owns only the anchor. Solid reconciles its complete contents. */
+class SolidOutlet extends Component<
+  { host: SlotRendererHost; slotKey: string; input: SolidOutletInput },
+  { targets: Map<StoredEntry, HTMLElement> }
+> {
+  override state = { targets: new Map<StoredEntry, HTMLElement>() }
+  private closing = false
+  private readonly attach = (entry: StoredEntry, node: HTMLElement) => {
+    this.setState(({ targets }) => ({ targets: new Map(targets).set(entry, node) }))
+    return () => {
+      if (this.closing) return
+      this.setState(({ targets }) => {
+        if (targets.get(entry) !== node) return null
+        const next = new Map(targets)
+        next.delete(entry)
+        return { targets: next }
+      })
+    }
+  }
+
+  private readonly anchor = createRef<HTMLDivElement>()
+  private outlet?: ReturnType<typeof mountSolidSlot>
+
+  override componentDidMount(): void {
+    const { host, slotKey, input } = this.props
+    if (!this.anchor.current) throw new SlotAssemblyError('Solid outlet mounted without an anchor')
+    this.closing = false
+    this.outlet = mountSolidSlot(this.anchor.current, host, slotKey, { ...input, attach: this.attach },
+      (entry, actions, binding) => {
+        if (!binding) return cachedRootInject(entry, actions)
+        return input.optional
+          ? cachedSessionMaybeInject(entry, binding, actions)
+          : cachedSessionInject(entry, binding, actions)
+      })
+  }
+
+  override componentDidUpdate(previous: Readonly<SolidOutlet['props']>): void {
+    if (previous.input !== this.props.input) this.outlet?.update(this.props.input)
+  }
+  override componentWillUnmount(): void {
+    this.closing = true
+    this.outlet?.dispose()
+  }
+
+  override render() {
+    const { slotKey, input } = this.props
+    return <>
+      <div data-slot={slotKey} style={ANCHOR_STYLE} ref={this.anchor} />
+      {Array.from(this.state.targets, ([entry, target]) => createPortal(
+        <LegacyListRow entry={entry} slotKey={slotKey} input={input} />, target, String(entryKeyOf(entry)),
+      ))}
+    </>
+  }
+}
+
+/** Keep legacy plug-ins in the existing provider tree while Solid owns list ordering and DOM. */
+function LegacyListRow({ entry, slotKey, input }: {
+  entry: StoredEntry
+  slotKey: string
+  input: SolidOutletInput
+}) {
+  const host = useHost()
+  useLocaleRevision(host.locale)
+  // The roster can lose a provider before Solid commits removal of its portal.
+  // Observe that same roster and retire the row before a consumer reads missing hooks.
+  useRootBinding()
+  if (!host.entriesOfSlot(slotKey).includes(entry)) return null
+  return <GuardedEntry slotKey={slotKey} anchor="div" entry={entry} owner={input.owner}
+    slotInjected={cachedSlotInject(input.injected)} hasHookContext={false} hookContext={undefined}
+    abdicate scope="root" />
+}
+
+function OptionalSolidOutlet({ host, slotKey, input, binding }: {
+  host: SlotRendererHost
+  slotKey: string
+  input: SolidOutletInput
+  binding: StandardSourceBinding
+}) {
+  const epoch = useMaybeIncarnation(binding)
+  return <SolidOutlet key={epoch} host={host} slotKey={slotKey} input={{ ...input, binding, optional: true }} />
+}
+
 function SlotOutlet({ slotKey, ownerProps, opts, declaredInline, moduleName }: {
   slotKey: string
   ownerProps: object
@@ -1372,16 +1395,33 @@ function SlotOutlet({ slotKey, ownerProps, opts, declaredInline, moduleName }: {
   moduleName: string
 }) {
   const host = useHost()
-  // Version tick drives entries() re-read; the host batches per microtask.
-  useSyncExternalStore(
-    fn => host.subscribe(slotKey, fn),
-    () => host.getVersion(slotKey),
-  )
-  // Locale revision tick: a locale switch re-renders every outlet, and entry
-  // bodies re-derive their `t` seat at the new revision (fresh identity).
-  useLocaleRevision(host.locale)
+  // A native tree observes the ledger and locale directly. Only a change of rendering
+  // mode needs to reach the parent. Mixed lists keep their original Solid row owners.
+  const native = observableHook(registryVersion(host, slotKey))((version) => {
+    const spec = host.specOf(slotKey)
+    return spec !== undefined && spec.kind !== 'hoc' && !spec.inline &&
+      !opts?.overlay && !opts?.fallbackOnly && opts?.fallback == null &&
+      !(spec.inject && 'hooks' in spec.inject) &&
+      ((spec.scope === 'root' && spec.kind === 'list') || hasSolidViews(host, slotKey)) ? 'solid' : version
+  }) === 'solid'
+  useLocaleRevision(native ? undefined : host.locale)
   const scopeBinding = useScopeBinding()
   const spec = host.specOf(slotKey)
+  if (native && spec && spec.kind !== 'hoc') {
+    if (spec.scope === 'session' && scopeBinding.key === undefined) {
+      throw new SlotAssemblyError(`strict session slot '${slotKey}' rendered without a scope binding`)
+    }
+    const input = {
+      kind: spec.kind, only: opts?.only, entryKey: opts?.entryKey, owner: ownerProps,
+      moduleName, injected: spec.inject,
+    }
+    if (spec.scope === 'session-maybe') {
+      return <OptionalSolidOutlet key={slotKey} host={host} slotKey={slotKey} input={input} binding={scopeBinding} />
+    }
+    const binding = spec.scope === 'root' ? undefined : scopeBinding as ScopedStandardSourceBinding
+    const generation = binding ? sessionGenerationKeyOf(binding) : ''
+    return <SolidOutlet key={`${slotKey}:${generation}`} host={host} slotKey={slotKey} input={{ ...input, binding }} />
+  }
   // Keep the layout-neutral data-slot wrapper across fallback, failure and unload so dynamic styles
   // retain their target. Only a live declaration can dispatch entries.
   if (spec === undefined) {
@@ -1421,7 +1461,9 @@ function renderOutletContent(
       outer === undefined ? moduleName : outer.module ?? '',
     )
   }
-  const entries = host.entriesOf(slotKey)
+  const rows = selectSlotRows(host, slotKey, {
+    kind: spec.kind, only: opts?.only, entryKey: opts?.entryKey, owner: ownerProps,
+  })
   const slotInjected = cachedSlotInject(spec.inject)
 
   // The boundary must wrap the Entry ELEMENT, not live inside it: inject
@@ -1445,81 +1487,23 @@ function renderOutletContent(
       scope={spec.scope}
     />
   )
-  // A cell whose every registration abdicated keeps the crash face: the
-  // shadowing collapse ran out of survivors, which is a failure state, not
-  // the owner's natural-empty fallback.
-  const deadCell = () => outlet(<Anchor data-plugin="" data-slot-error={slotKey} />)
-
-  if (spec.kind === 'single') {
-    const entry = host.entriesOfSlot(slotKey)[0]
-    if (!entry) return entries.length > 0 ? deadCell() : outlet(opts?.fallback, moduleName)
-    return outlet(guarded(entry, entryKeyOf(entry)), entry.module ?? '')
-  }
-  if (spec.kind === 'keyed') {
-    const entry = host.entriesOfSlot(slotKey).find(e => e.options.key === opts?.entryKey)
-    if (!entry) {
-      const occupied = entries.some(e => e.options.key === opts?.entryKey)
-      return occupied ? deadCell() : outlet(opts?.fallback, moduleName)
-    }
-    return outlet(guarded(entry, entryKeyOf(entry)), entry.module ?? '')
-  }
   if (spec.kind === 'chain') {
-    // Entries arrive priority-sorted from the ledger (the core orders at
-    // register, ties keep registration sequence). Selectors are pure
-    // functions of the owner props (register-face contract), so the routing
-    // pass runs per render with zero mount side effects: the first non-null
-    // election renders, decliners never mount.
-    let elected: ReactNode = null
-    let electedModule = moduleName
-    for (const entry of entries) {
-      let matched: unknown
-      try {
-        // Chain entries always carry select (SlotCore register validation).
-        matched = (entry.select as (owner: object) => unknown)(ownerProps)
-      } catch (error) {
-        // A throwing selector is a registrant contract breach (select MUST be
-        // pure and total), but it runs before the entry's SlotErrorBoundary
-        // exists — uncontained it would black out the whole owner region. So
-        // it degrades to a decline: the chain and the fallback stay intact,
-        // and the breach is reported like a crashed entry.
-        console.error(
-          `chain selector crashed in '${slotKey}' (${entry.registrant ?? 'unknown registrant'}), treating as declined:`,
-          error)
-        continue
-      }
-      if (matched !== null) {
-        electedModule = entry.module ?? ''
-        elected = guarded(entry, entryKeyOf(entry), { ...ownerProps, matched })
-        break
-      }
-    }
-    return outlet(renderChainResult(slotKey, elected, opts, Anchor, moduleName), electedModule)
+    const winner = rows[0]
+    const entry = winner?.entry
+    const elected = entry ? guarded(entry, entryKeyOf(entry), { ...ownerProps, matched: winner.matched }) : null
+    return outlet(renderChainResult(slotKey, elected, opts, Anchor, moduleName), entry ? entry.module ?? '' : moduleName)
   }
-  // list: one row per id cell — the cell's shadowing winner, or the crash
-  // face once every entry of the cell abdicated (a dry cell must not
-  // silently drop its row). Row sequence: registration order refined by
-  // explicit order, optional id filter, as before shadowing existed.
-  const winners = host.entriesOfSlot(slotKey)
-  const rows: { entry: StoredEntry | undefined; id: string | undefined; order: number }[] = winners.map(entry => ({
-    entry,
-    id: entry.options.id,
-    order: entry.options.order ?? 0,
-  }))
-  const rowIds = new Set(rows.map(row => row.id))
-  for (const entry of entries) {
-    if (rowIds.has(entry.options.id)) continue
-    rowIds.add(entry.options.id)
-    // Dry cells anchor their row at the cell head's declared order.
-    rows.push({ entry: undefined, id: entry.options.id, order: entry.options.order ?? 0 })
+  if (rows.length === 0) return outlet(opts?.fallback, moduleName)
+  if (spec.kind !== 'list') {
+    const entry = rows[0]?.entry
+    if (!entry) return outlet(<Anchor data-plugin="" data-slot-error={slotKey} />)
+    return outlet(guarded(entry, entryKeyOf(entry)), entry.module ?? '')
   }
-  let list = [...rows].sort((a, b) => a.order - b.order)
-  if (opts?.only !== undefined) list = list.filter(item => item.id === opts.only)
-  if (list.length === 0) return outlet(opts?.fallback, moduleName)
   // Winner rows key by entry identity (see entryKeyOf); dry-cell rows key by
   // id — the disjoint prefixes keep the two namespaces from colliding.
   return outlet(
     <>
-      {list.map((item, i) => item.entry !== undefined
+      {rows.map((item, i) => item.entry !== undefined
         ? (
           <Anchor data-plugin={item.entry.module ?? ''} data-slot-item="" style={ANCHOR_STYLE} key={`e${entryKeyOf(item.entry)}`}>
             {guarded(item.entry)}
@@ -1613,10 +1597,7 @@ function renderChainResult(
 /** Root outlet: the shell's single ctx-level render entry — an unregistered 'root' is a boot-order failure, never a silent blank. */
 function RootOutlet({ ownerProps }: { ownerProps: object }) {
   const host = useHost()
-  useSyncExternalStore(
-    fn => host.subscribe('root', fn),
-    () => host.getVersion('root'),
-  )
+  observableHook(registryVersion(host, 'root'))(value => value)
   useLocaleRevision(host.locale)
   const entry = host.entriesOfSlot('root')[0]
   if (!entry) {
@@ -1625,6 +1606,11 @@ function RootOutlet({ ownerProps }: { ownerProps: object }) {
     // crash, not the boot-order assembly failure below).
     if (host.entriesOf('root').length > 0) return <div data-plugin="" data-slot-error="root" />
     throw new SlotAssemblyError("renderSlot('root') before any 'root' registration (boot order)")
+  }
+  if (hasSolidViews(host, 'root')) {
+    return <SolidOutlet host={host} slotKey="root" input={{
+      kind: 'single', owner: ownerProps, moduleName: '', injected: undefined,
+    }} />
   }
   // Same anchor contract as SlotOutlet: 'root' is a slot like any other, and
   // display:contents keeps the wrapper out of the shell's layout.

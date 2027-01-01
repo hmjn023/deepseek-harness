@@ -1,5 +1,4 @@
 /** Session-owned rendering semantics for the standard SessionProvider seat. */
-import type { ReactNode } from 'react'
 import type {
   SessionAreaProps, StandardSourceBinding,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -12,8 +11,8 @@ import type {
  */
 export function renderSessionArea(
   binding: StandardSourceBinding,
-  { empty, children }: SessionAreaProps,
-): ReactNode {
-  if (binding.key === undefined) return <>{empty?.() ?? null}</>
-  return <>{children}</>
+  props: SessionAreaProps,
+): SessionAreaProps['children'] {
+  if (binding.key === undefined) return props.empty?.() ?? null
+  return props.children
 }

@@ -1,7 +1,13 @@
 import { Component, createElement, createRef } from 'react'
-import { createSignal, type Accessor } from 'solid-js'
+import { createMemo, createSignal, flush, type Accessor } from 'solid-js'
 import { render, type JSX } from '@solidjs/web'
-import type { SlotComponent } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SlotComponent, StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { rememberView } from './solid-slot.solid.tsx'
+import { standardSelectors } from './solid-selector.ts'
+
+interface HostFields {
+  __solidSources?: Pick<StandardSourceBinding, 'hooks'>
+}
 
 /**
  * Mount Solid inside a leaf Slot's existing div. React owns the div and its lifetime, Solid
@@ -24,12 +30,20 @@ export function solidLeaf<P extends object>(
       this.dispose = render(() => {
         const [props, setProps] = createSignal(() => this.props)
         this.update = (next) => { setProps(() => next) }
-        return body(props)
+        const sources = () => (props() as P & HostFields).__solidSources
+        const selectors = standardSelectors(sources)
+        const values = createMemo(() => {
+          const values = { ...selectors(), ...props() } as P & HostFields
+          delete values.__solidSources
+          return values
+        })
+        return body(values)
       }, host)
     }
 
     override componentDidUpdate(): void {
       this.update?.(this.props)
+      flush()
     }
 
     override componentWillUnmount(): void {
@@ -40,5 +54,7 @@ export function solidLeaf<P extends object>(
       return className === null ? null : createElement('div', { className, ref: this.host })
     }
   }
-  return props => createElement(Leaf, props)
+  const component: SlotComponent<P> = props => createElement(Leaf, props)
+  rememberView(component, { className, body })
+  return component
 }
