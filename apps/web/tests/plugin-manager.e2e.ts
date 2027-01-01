@@ -1401,7 +1401,12 @@ describe('web e2e: plugin manager', () => {
       await closeSettings()
     }
     onTestFinished(async () => {
-      if (viewport !== null) await page.setViewportSize(viewport)
+      if (viewport !== null) {
+        await page.setViewportSize(viewport)
+        // The desktop frame replaces the drawer after its resize observer runs.
+        // Reading the old opener here can start a click on a disappearing button.
+        await page.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
+      }
       if (!sidebarCollapsed) {
         const openSidebar = page.getByRole('button', { name: '打开侧边栏', exact: true })
         if (await openSidebar.count() > 0) await openSidebar.click()
