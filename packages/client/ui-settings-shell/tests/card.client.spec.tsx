@@ -1,15 +1,21 @@
 // @vitest-environment jsdom
 /** The shell page as the Plugins page renders it: its one-liner, its two fields, and what a save does. */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/dom'
+import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
+import { bindSolidSelector, renderSolid } from '@deepseek-ai/dsh-client-test-runtime/src/solid.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SettingsFieldState, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { ShellCard, type ShellCardProps } from '../src/client/ShellCard.tsx'
+import { ShellCard } from '../src/client/ShellCard.solid.tsx'
 import type { ShellCardState } from '../src/client/shell-card-controller.ts'
 import { en } from '../src/client/locales.ts'
 
+let unmount: (() => void) | undefined
+function cleanup() {
+  unmount?.()
+  unmount = undefined
+}
 afterEach(cleanup)
 
 const t = (key: keyof typeof en) => en[key]
@@ -25,9 +31,9 @@ function renderCard(state: Partial<ShellCardState> = {}, view: 'summary' | 'page
     ...settled, timeoutMs: field('60000'), maxOutputBytes: field('64000'), ...state,
   })
   const actions = { edit: vi.fn(), resetField: vi.fn(), save: vi.fn(), discard: vi.fn() }
-  const props = { ...actions, view, t, useShellCard: bindSnapshotSelector(store) } as ShellCardProps
-  render(<ShellCard {...props} />)
-  return actions
+  const props = { ...actions, view, t, selectShellCard: bindSolidSelector(() => store) }
+  unmount = renderSolid(ShellCard, props).unmount
+  return { ...actions, store }
 }
 
 describe('ShellCard', () => {
@@ -56,7 +62,7 @@ describe('ShellCard', () => {
   it('stages an edit instead of writing it', () => {
     const actions = renderCard()
 
-    fireEvent.change(screen.getByLabelText(en.timeoutMs), { target: { value: '9000' } })
+    fireEvent.input(screen.getByLabelText(en.timeoutMs), { target: { value: '9000' } })
 
     expect(actions.edit).toHaveBeenCalledWith('timeoutMs', '9000')
     expect(actions.save).not.toHaveBeenCalled()
@@ -67,7 +73,7 @@ describe('ShellCard', () => {
 
     // One badge and one reset: the timeout is still inherited.
     expect(screen.getAllByText(en.overridden)).toHaveLength(1)
-    fireEvent.change(screen.getByLabelText(en.maxOutputBytes), { target: { value: '1024' } })
+    fireEvent.input(screen.getByLabelText(en.maxOutputBytes), { target: { value: '1024' } })
     fireEvent.click(screen.getByRole('button', { name: en.reset }))
 
     expect(actions.edit).toHaveBeenCalledWith('maxOutputBytes', '1024')
@@ -121,5 +127,22 @@ describe('ShellCard', () => {
 
     expect(screen.getByRole('status')).toHaveProperty('textContent', en.readOnly)
     expect(screen.getByLabelText(en.timeoutMs)).toHaveProperty('disabled', true)
+  })
+
+  it('keeps focus and updates validation when the controller publishes a draft', () => {
+    const { store, discard } = renderCard()
+    const input = screen.getByLabelText(en.timeoutMs)
+    input.focus()
+    store.update((draft) => {
+      draft.timeoutMs = field('later', { invalid: true })
+      draft.invalid = true
+      draft.dirty = true
+    })
+    flush()
+    expect(document.activeElement).toBe(input)
+    expect(input).toHaveProperty('value', 'later')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText(en.invalidNumber).id).toBe(input.getAttribute('aria-describedby'))
+    expect(discard).not.toHaveBeenCalled()
   })
 })

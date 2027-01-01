@@ -15,11 +15,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { ShellCard } from './ShellCard.tsx'
+import { ShellCard, type ShellCardProps } from './ShellCard.solid.tsx'
 import { BASH_NS, PWSH_NS, ShellCardController } from './shell-card-controller.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type ShellSettingsLocaleKey } from './locales.ts'
 
-export type { ShellCardProps } from './ShellCard.tsx'
+export type { ShellCardProps } from './ShellCard.solid.tsx'
 export type { ShellCardFace, ShellCardState, ShellSettings } from './shell-card-controller.ts'
 export type { ShellSettingsLocaleKey } from './locales.ts'
 
@@ -49,5 +49,5 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => () => { bash.dispose(); pwsh.dispose() }, 'ui-settings-shell: form subscriptions')
   ctx.effect(() => ctx.configForms.whileServed([BASH_NS, PWSH_NS], served => ctx.slots.inject('plugins.item', () => ctx.slots.register({
     name: 'plugins.item', id: 'shell', order: 40, label: () => t('title'), locale: NS, inject: () => (served.has(PWSH_NS) ? pwsh : bash).inject(),
-  }, ShellCard))), 'ui-settings-shell: page')
+  }, ctx.slots.solid.component<ShellCardProps>(ShellCard)))), 'ui-settings-shell: page')
 }

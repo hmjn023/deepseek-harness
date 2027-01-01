@@ -34,6 +34,7 @@ export type { HoverMarquee, HoverMarqueeOptions, MarqueeTextProps } from './Marq
 export { solidDivHost } from './CodeCardHost.tsx'
 export { SolidTextShimmer } from './TextShimmer.solid.tsx'
 export { SolidMarkdownText } from './markdown/MarkdownText.solid.tsx'
+export { SolidSettingsForm, SolidSettingsValueField, SolidTag } from './settings-form/Form.solid.tsx'
 export { SolidSwitch, SolidButton, SolidToast, SolidIcon } from './controls.solid.tsx'
 export { Switch } from './Switch.tsx'
 export { SegmentedControl } from './SegmentedControl.tsx'

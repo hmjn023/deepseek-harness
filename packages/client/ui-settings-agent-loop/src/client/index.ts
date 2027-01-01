@@ -14,11 +14,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { AgentLoopCard } from './AgentLoopCard.tsx'
+import { AgentLoopCard, type AgentLoopCardProps } from './AgentLoopCard.solid.tsx'
 import { AGENT_LOOP_NS, AgentLoopCardController } from './agent-loop-card-controller.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AgentLoopSettingsLocaleKey } from './locales.ts'
 
-export type { AgentLoopCardProps } from './AgentLoopCard.tsx'
+export type { AgentLoopCardProps } from './AgentLoopCard.solid.tsx'
 export type { AgentLoopCardFace, AgentLoopCardState, AgentLoopSettings } from './agent-loop-card-controller.ts'
 export type { AgentLoopSettingsLocaleKey } from './locales.ts'
 
@@ -46,5 +46,5 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => () => { card.dispose() }, 'ui-settings-agent-loop: form subscription')
   ctx.effect(() => ctx.configForms.whileServed([AGENT_LOOP_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
     name: 'plugins.item', id: 'agent-loop', order: 30, label: () => t('title'), locale: NS, inject: () => card.inject(),
-  }, AgentLoopCard))), 'ui-settings-agent-loop: page')
+  }, ctx.slots.solid.component<AgentLoopCardProps>(AgentLoopCard)))), 'ui-settings-agent-loop: page')
 }

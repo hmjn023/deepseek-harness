@@ -4900,9 +4900,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'main\' (client-ui-plugin-manager), so it exists while that entry is mounted',
     occupants: [
-      'client-ui-settings-agent-loop AgentLoopCard id \'agent-loop\'',
+      'client-ui-settings-agent-loop ctx.slots.solid.component<AgentLoopCardProps>(AgentLoopCard) id \'agent-loop\'',
       'client-ui-settings-models PluginModels',
-      'client-ui-settings-shell ShellCard id \'shell\'',
+      'client-ui-settings-shell ctx.slots.solid.component<ShellCardProps>(ShellCard) id \'shell\'',
       'client-ui-settings-subagent SubagentCard id \'subagent\'',
       'client-ui-settings-web-search WebSearchCard id \'web-search\'',
       'cua ComputerUseSettings id \'ui-cua\'',
