@@ -44,10 +44,12 @@ The immediate Client row provides `solid-js` and `@solidjs/web` through the brow
 
 Create the leaf once during plugin setup with `ctx.slots.solid.leaf(className, view)`. The Slot host owns its outer div. The Solid view owns its descendants and receives an accessor to committed props. Inject a selector with `ctx.slots.solid.selector(() => source)` and call it inside the view. Its owner releases the subscription on unmount. See [UploadRow](../ui-settings-session-log/src/client/UploadRow.solid.tsx). A portal-only view passes `null` for the class and mounts without a placeholder in the Slot tree. A selector follows its source until the owner is disposed. An equality function can suppress unchanged projections.
 
+Use `ctx.slots.solid.component(view)` for a view that hosts nested Slots or Factories. Its second argument, `project`, binds a reactive child outlet to a DOM ref. Create the ref once during setup, as in [AppFrame](../ui-layout/src/client/AppFrame.solid.tsx). In a Factory or a local Component, read `selectStore` from `untrack(props)` once and keep the returned accessor for rendering. The renderer releases the subscription with the view.
+
 Use `renderSolid` from `@deepseek-ai/dsh-client-test-runtime/src/solid.ts` for a view that receives a props accessor. Register `onTestFinished(view.unmount)`, use `view.rerender(next)` for committed props, and call `flush()` from `solid-js` after synchronous events before inspecting the DOM. Await pending Host operations separately. Run the component and TanStack Oracles suites from the workspace root.
 
 ```sh
-pnpm exec vitest run packages/client/ui-settings-session-log/tests packages/client/ui-renderer/tests/oracles packages/client/ui-primitives/tests/oracles
+pnpm exec vitest run packages/client/ui-settings-session-log/tests packages/client/ui-renderer/tests/oracles packages/client/ui-primitives/tests/oracles packages/client/ui-chat/tests/oracles
 ```
 
 </details>

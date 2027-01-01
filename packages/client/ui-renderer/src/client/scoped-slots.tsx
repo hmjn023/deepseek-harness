@@ -766,6 +766,7 @@ interface FactoryOccurrenceValue {
   readonly definition: StoredFactory
   readonly selected: Readonly<Record<string, FC<InjectedProps>>>
   readonly registrationKit: InjectedProps
+  readonly store: HostObservable<unknown> | undefined
   readonly rootBinding: StandardSourceBinding
   readonly caller: FactoryRenderOwner
 }
@@ -812,11 +813,20 @@ function useFactorySlotRuntime(name: string, fallback: FC<InjectedProps>): FC<In
           ? `session:${sessionGenerationKeyOf(localScopeBinding as ScopedStandardSourceBinding)}`
           : `session-maybe:${localMaybeEpoch}`
       const localStandard = standardProps(declared.scope, current.rootBinding, localScopeBinding)
-      const localRegistrationKit = {
+      const localRegistrationKit: InjectedProps = {
         ...current.registrationKit,
         // The Factory authorizes its child slots; whoever supplied this local wrote what it passes to them.
         ...factoryChildKit(host, definition, localOwner),
         renderFactorySlot: boundRenderFactorySlot(localOwner),
+      }
+      // The local may be supplied at a different scope from the Factory definition.
+      // Derive its sources here, keeping the occurrence Store and the local Session.
+      if (isSolidEntry({ component: Selected })) {
+        localRegistrationKit['__solidSources'] = { hooks: {
+          ...current.rootBinding.hooks,
+          ...(declared.scope === 'root' ? {} : localScopeBinding.hooks),
+          ...(current.store ? { store: current.store } : {}),
+        } }
       }
       assertNoPropOverlap(`factory '${definition.name}' local slot '${name}'`, localRegistrationKit, localStandard)
       const provided = { ...localRegistrationKit, ...localStandard }
@@ -854,7 +864,12 @@ function factoryKit(
   rootBinding: StandardSourceBinding,
   scopeBinding: StandardSourceBinding | undefined,
   occurrence: object,
-): { kit: InjectedProps; registrationKit: InjectedProps; actions: object | undefined } {
+): {
+  kit: InjectedProps
+  registrationKit: InjectedProps
+  actions: object | undefined
+  store: HostObservable<unknown> | undefined
+} {
   const standard = standardProps(definition.scope, rootBinding, scopeBinding)
   const registrationKit: InjectedProps = { renderFactorySlot: boundRenderFactorySlot(definition) }
   if (definition.locale !== undefined) {
@@ -871,11 +886,6 @@ function factoryKit(
     registrationKit['useStore'] = observableHook(store)
     registrationKit['actions'] = store.actions
   }
-  if (isSolidEntry(definition)) {
-    registrationKit['__solidSources'] = { hooks: {
-      ...rootBinding.hooks, ...scopeBinding?.hooks, ...(store ? { store } : {}),
-    } }
-  }
   const childKit = factoryChildKit(host, definition, definition)
   if (childKit !== undefined) {
     registrationKit['renderSlot'] = childKit.renderSlot
@@ -890,7 +900,13 @@ function factoryKit(
       registrationKit['SessionProvider'] = scopeAreaProvider(sessionAdapter)
     }
   }
-  return { kit: { ...standard, ...registrationKit }, registrationKit, actions: store?.actions }
+  const kit = { ...standard, ...registrationKit }
+  if (isSolidEntry(definition)) {
+    kit['__solidSources'] = { hooks: {
+      ...rootBinding.hooks, ...scopeBinding?.hooks, ...(store ? { store } : {}),
+    } }
+  }
+  return { kit, registrationKit, actions: store?.actions, store }
 }
 
 interface FactoryOccurrenceProps {
@@ -900,8 +916,17 @@ interface FactoryOccurrenceProps {
   caller: FactoryRenderOwner
 }
 
-interface SolidFactoryInputs {
-  readonly inputProps: object
+/** Select local renderers under their original ancestry, after the Solid projection commits. */
+function ProjectedLocal({ name, fallback, owner }: {
+  name: string
+  fallback: FC<InjectedProps>
+  owner: InjectedProps
+}) {
+  const Local = useFactorySlotRuntime(name, fallback)
+  return <Local {...owner} />
+}
+
+interface SolidFactoryInputs extends Omit<FactoryOccurrenceProps, 'definition'> {
   readonly scopeBinding?: StandardSourceBinding | undefined
 }
 
@@ -918,12 +943,21 @@ function solidFactoryController(host: SlotRendererHost, definition: StoredFactor
     })
     const actions = createMemo(() => assembly().actions)
     const injected = createMemo(() => runInject(definition, scope(), actions()))
+    const context = createMemo<FactoryOccurrenceValue>(() => ({
+      host, definition, selected: input().selected, caller: input().caller,
+      rootBinding: root(), store: assembly().store, registrationKit: { ...assembly().registrationKit, ...injected() },
+    }))
+    const resolveLocal = (name: string, fallback: FC<InjectedProps>) => (owner: InjectedProps) => (
+      <FactoryOccurrenceContext.Provider value={context()}>
+        <ProjectedLocal name={name} fallback={fallback} owner={owner} />
+      </FactoryOccurrenceContext.Provider>
+    )
     createEffect(() => occurrence, current => host.retainFactoryOccurrence(definition, current))
     return createMemo(() => {
       const { kit } = assembly()
       const extra = injected()
       assertNoPropOverlap(`factory '${definition.name}' inject`, kit, extra)
-      const provided = { ...kit, ...extra }
+      const provided = { ...kit, ...extra, useFactorySlot: resolveLocal }
       const owner = input().inputProps
       assertNoPropOverlap(`factory '${definition.name}' occurrence`, provided, owner)
       return { ...provided, ...owner }
@@ -936,14 +970,13 @@ function FactoryOccurrence({ definition, inputProps, selected, caller, binding, 
   maybeEpoch: number
 }) {
   const host = useHost()
-  // Local component selection still needs the mixed occurrence provider. Plain
-  // Solid definitions own their store lifetime and selector graph directly.
-  if (isSolidEntry(definition) && !definition.slots) {
+  // Solid owns the store and bindings. Only a projected local needs a mixed provider.
+  if (isSolidEntry(definition)) {
     if (definition.scope === 'session' && binding.key === undefined) {
       throw new SlotAssemblyError(`strict session factory '${definition.name}' rendered without a scope binding`)
     }
     const Comp = definition.component as FC<InjectedProps>
-    return <Comp inputProps={inputProps} scopeBinding={definition.scope === 'root' ? undefined : binding}
+    return <Comp inputProps={inputProps} selected={selected} caller={caller} scopeBinding={definition.scope === 'root' ? undefined : binding}
       __solidFactory={solidFactoryController(host, definition)} />
   }
   if (definition.scope === 'root') {
@@ -987,7 +1020,7 @@ function FactoryOccurrenceBody({
     () => host.retainFactoryOccurrence(definition, occurrence),
     [definition, host, occurrence],
   )
-  const { kit, registrationKit, actions } = useMemo(
+  const { kit, registrationKit, actions, store } = useMemo(
     () => factoryKit(host, definition, rootBinding, scopeBinding, occurrence),
     [definition, host, localeRevision, occurrence, rootBinding, scopeBinding],
   )
@@ -1002,10 +1035,10 @@ function FactoryOccurrenceBody({
     host,
     definition,
     selected,
-    registrationKit: { ...registrationKit, ...injected },
+    store, registrationKit: { ...registrationKit, ...injected },
     rootBinding,
     caller,
-  }), [caller, definition, host, injected, registrationKit, rootBinding, selected])
+  }), [caller, definition, host, injected, registrationKit, rootBinding, selected, store])
   const Comp = definition.component as FC<InjectedProps>
   return (
     <FactoryOccurrenceContext.Provider value={context}>

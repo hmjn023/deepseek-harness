@@ -742,7 +742,8 @@ it('retains independent Solid Factory owners and their child outlets across loca
   const revision = installLocale(runtime)
   const disposed = vi.fn()
   registerFactory(runtime, counterHandle, runtime.slots.solid.component<FactoryProps>((props, project) => {
-    const { selectStore, selectSuffix } = untrack(props)
+    const { selectStore, selectSuffix, useFactorySlot: selectLocal } = untrack(props)
+    const local = selectLocal('view', DefaultView)
     const count = selectStore(state => state.count)
     const suffix = selectSuffix(value => value)
     const container = document.createElement('section')
@@ -752,16 +753,25 @@ it('retains independent Solid Factory owners and their child outlets across loca
     createEffect(() => `${props().label}:${count()}:${suffix()}`, (text) => { button.textContent = text })
     const bind = project(() => props().renderSlot('renderer.factory.child', {}))
     onCleanup(bind(target))
+    const view = project(() => {
+      const result = local({ text: props().label })
+      if (result instanceof Promise) throw new Error('Unexpected async projection')
+      return result
+    })
+    onCleanup(view(container.appendChild(document.createElement('div'))))
     onCleanup(() => { disposed() })
     return container
   }))
   runtime.slots.register({ name: 'renderer.factory.child', id: 'child' }, () => <small>child</small>)
   await runtime.root.declare({}, ({ renderFactorySlot }: PropsRuntime<'root'> & PropsRenderFactories) => <>
-    {renderFactorySlot('renderer.factory', { label: 'A' })}
+    {renderFactorySlot('renderer.factory', { label: 'A' }, { slots: { view: CustomView } })}
     {renderFactorySlot('renderer.factory', { label: 'B' })}
   </>)
   const view = runtime.renderRoot()
   const first = view.getByText('A:0:suffix')
+  const custom = view.getByText('A:injected:suffix:renderer-factory:word')
+  expect(custom.getAttribute('data-view')).toBe('custom')
+  expect(view.getByText('B:injected:suffix:renderer-factory:word').getAttribute('data-view')).toBe('default')
   const children = view.getAllByText('child')
   expect(children).toHaveLength(2)
   fireEvent.click(first)
@@ -769,7 +779,28 @@ it('retains independent Solid Factory owners and their child outlets across loca
   expect(view.getByText('A:1:suffix')).toBe(first)
   expect(view.getByText('B:0:suffix')).toBeTruthy()
   expect(view.getAllByText('child')[0]).toBe(children[0])
+  expect(view.getByText('A:injected:suffix:renderer-factory:word')).toBe(custom)
   expect(disposed).not.toHaveBeenCalled()
   await runtime.dispose()
   expect(disposed).toHaveBeenCalledTimes(2)
+})
+
+it('shares the occurrence Store with a Solid local supplied by the caller of a mixed Factory', async () => {
+  const runtime = await SlotTestRuntime.create()
+  installLocale(runtime)
+  registerFactory(runtime, counterHandle)
+  const view = runtime.slots.solid.component<LocalProps>((props) => {
+    const count = untrack(props).selectStore(state => state.count)
+    const output = document.createElement('output')
+    createEffect(() => `${props().text}=${count()}`, (text) => { output.textContent = text })
+    return output
+  })
+  await runtime.root.declare({}, ({ renderFactorySlot }: PropsRuntime<'root'> & PropsRenderFactories) =>
+    renderFactorySlot('renderer.factory', { label: 'shared' }, { slots: { view } }))
+  const mounted = runtime.renderRoot()
+  const output = mounted.getByText('shared=0')
+  fireEvent.click(mounted.getByRole('button', { name: 'increment shared' }))
+  act(() => { flush() })
+  expect(mounted.getByText('shared=1')).toBe(output)
+  await runtime.dispose()
 })
