@@ -3711,7 +3711,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-plugin-manager PluginReference key \'plugin\'',
       'client-ui-reference FileReference key \'file\'',
       'client-ui-reference FolderReference key \'folder\'',
-      'client-ui-secret-mask SecretText key \'secret\'',
+      'client-ui-secret-mask ctx.slots.solid.inline(SecretText) key \'secret\'',
       'client-ui-skill SkillReference key \'skill\'',
       'message-quotes QuotedUserText key \'quote\'',
     ],
@@ -5281,11 +5281,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'the runtime itself (built in; always present)',
     occupants: [
-      'client-ui-layout AppFrame',
+      'client-ui-layout ctx.slots.solid.component<AppFrameProps>(AppFrame)',
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'root\', () => ctx.slots.register(\n      { name: \'root\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-renderer/src/client/registry.ts:40',
+    source: 'packages/client/ui-renderer/src/client/registry.ts:43',
   },
   {
     key: 'settings.action',

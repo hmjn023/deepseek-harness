@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the UiConversation service merge (ctx.uiConversation).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { SecretText } from './SecretText.tsx'
+import { SecretText } from './SecretText.solid.tsx'
 import { createSecretRule } from './secret-rule.ts'
 export type {} from './secret-rule.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh } from './locales.ts'
@@ -29,5 +29,5 @@ export function apply(ctx: ClientContext): void {
   ctx.uiConversation.userText.register(createSecretRule())
   ctx.slots.inject('conversation.user.text.node', () => ctx.slots.register({
     name: 'conversation.user.text.node', key: 'secret', priority: 100, locale: NS,
-  }, SecretText))
+  }, ctx.slots.solid.inline(SecretText)))
 }

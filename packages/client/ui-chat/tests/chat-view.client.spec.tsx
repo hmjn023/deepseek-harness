@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { flush as flushSolid } from 'solid-js'
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 
 import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
@@ -4172,7 +4173,7 @@ describe('ChatView', () => {
     })
     expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
     const beforeTick = content.textContent
-    act(() => { vi.advanceTimersByTime(2_000) })
+    act(() => { vi.advanceTimersByTime(2_000); flushSolid() })
     expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
     expect(content.textContent).not.toBe(beforeTick)
     expect(view.getByRole('status')).toBe(status)
@@ -4184,7 +4185,7 @@ describe('ChatView', () => {
     expect(runningContent(view.container)).toBe(content)
     expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
     expect(view.getByText('also').closest('[data-pending-steering]')).toBeNull()
-    act(() => { vi.advanceTimersByTime(1_000) })
+    act(() => { vi.advanceTimersByTime(1_000); flushSolid() })
     expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
     expect(status.textContent).toBe('深度求索中')
     view.unmount()
@@ -4200,10 +4201,10 @@ describe('ChatView', () => {
     const content = runningContent(view.container)!
     expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
     act(() => { h.setConnection('connecting') })
-    act(() => { vi.advanceTimersByTime(5_000) })
+    act(() => { vi.advanceTimersByTime(5_000); flushSolid() })
     expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
     act(() => { h.setConnection('disconnected') })
-    act(() => { vi.advanceTimersByTime(5_000) })
+    act(() => { vi.advanceTimersByTime(5_000); flushSolid() })
     expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
     act(() => { h.setConnection('connected') })
     expect(content.textContent).toBe('深度求索中，用时 19秒 ···')
@@ -4219,10 +4220,10 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const content = runningContent(view.container)!
     expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
-    act(() => { vi.advanceTimersByTime(1_000) })
+    act(() => { vi.advanceTimersByTime(1_000); flushSolid() })
     expect(content.textContent).toMatch(/^深度求索中，用时 \d+小时\d+分\d+秒 ···$/)
     const hourlyText = content.textContent
-    act(() => { vi.advanceTimersByTime(303_000) })
+    act(() => { vi.advanceTimersByTime(303_000); flushSolid() })
     expect(content.textContent).toMatch(/^深度求索中，用时 \d+小时\d+分\d+秒 ···$/)
     expect(content.textContent).not.toBe(hourlyText)
     expect(view.getByRole('status').textContent).toBe('深度求索中')

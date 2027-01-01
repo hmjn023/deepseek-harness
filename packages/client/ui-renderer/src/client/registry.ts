@@ -17,9 +17,12 @@ import type {
   StandardSourceBinding, StoredFactory,
   StoreDecl, StoreFactory, StoredEntry, StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { solidLeaf } from './solid-leaf.ts'
+import { solidComponent, solidInline, solidLeaf } from './solid-leaf.ts'
 import { bindSolidSelector } from './solid-selector.ts'
 import { SlotAssemblyError } from './errors.ts'
+
+/** Private assembly access for the browser mount, outside the plugin API. */
+export const rendererHost = Symbol('rendererHost')
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
@@ -135,9 +138,11 @@ interface EntryFiber {
 export class SlotRegistry extends Service {
   /** Solid leaf bindings for Slot registration during the renderer migration. */
   readonly solid: {
+    readonly component: typeof solidComponent
+    readonly inline: typeof solidInline
     readonly leaf: typeof solidLeaf
     readonly selector: typeof bindSolidSelector
-  } = { leaf: solidLeaf, selector: bindSolidSelector }
+  } = { component: solidComponent, inline: solidInline, leaf: solidLeaf, selector: bindSolidSelector }
 
   private readonly _core = new SlotCore()
   /** Store-instance axis: handle -> mounted scope, refcount, resolved instances. */
@@ -554,6 +559,10 @@ export class SlotRegistry extends Service {
   }
 
   /** Build the domain-neutral host face once; installed adapters remain live through getters. */
+  [rendererHost](): SlotRendererHost | undefined {
+    return this._renderer && this.hostFace()
+  }
+
   private hostFace(): SlotRendererHost {
     if (this._host !== undefined) return this._host
     // `locale` is a live getter: the face installs (and, under HMR, swaps)

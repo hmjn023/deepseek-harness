@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { flush as flushSolid } from 'solid-js'
 
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import { RunningStatus } from '../src/client/chat/RunningStatus.tsx'
+import { RunningStatus } from '../src/client/chat/RunningStatus.solid.tsx'
 import { zh } from '../src/client/locale.ts'
 
 const t = makeTranslate(zh, commonZh)
@@ -42,7 +43,7 @@ describe('RunningStatus', () => {
     const content = view.content()
     const status = view.getByRole('status')
     const initialText = content?.textContent
-    act(() => { vi.advanceTimersByTime(2_000) })
+    act(() => { vi.advanceTimersByTime(2_000); flushSolid() })
     expect(content?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
     expect(content?.textContent).not.toBe(initialText)
     view.set(7_000)
@@ -50,7 +51,7 @@ describe('RunningStatus', () => {
     expect(content?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
     expect(vi.getTimerCount()).toBe(1)
     const nextTurnText = content?.textContent
-    act(() => { vi.advanceTimersByTime(2_000) })
+    act(() => { vi.advanceTimersByTime(2_000); flushSolid() })
     expect(content?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
     expect(content?.textContent).not.toBe(nextTurnText)
     expect(view.getByRole('status')).toBe(status)
@@ -63,7 +64,7 @@ describe('RunningStatus', () => {
     const view = statusHarness(6_000)
     expect(view.content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
     expect(view.content()?.textContent).not.toContain('-')
-    act(() => { vi.advanceTimersByTime(3_000) })
+    act(() => { vi.advanceTimersByTime(3_000); flushSolid() })
     expect(view.content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
     expect(view.content()?.textContent).not.toContain('-')
   })
@@ -73,7 +74,7 @@ describe('RunningStatus', () => {
     expect(view.content()?.textContent).toBe('深度求索中，用时 4秒 ···')
     view.set(1_000, true)
     expect(vi.getTimerCount()).toBe(0)
-    act(() => { vi.advanceTimersByTime(5_000) })
+    act(() => { vi.advanceTimersByTime(5_000); flushSolid() })
     expect(view.content()?.textContent).toBe('深度求索中，用时 4秒 ···')
     view.set(1_000)
     expect(view.content()?.textContent).toBe('深度求索中，用时 9秒 ···')

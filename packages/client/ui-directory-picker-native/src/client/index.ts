@@ -52,5 +52,5 @@ export function apply(ctx: ClientContext): void {
       name: 'directory.browser.native',
       scope: 'root',
       inject: injected,
-    }, NativeDirectoryFlow))
+    }, ctx.slots.solid.leaf(null, NativeDirectoryFlow)))
 }

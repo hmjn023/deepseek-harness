@@ -49,10 +49,8 @@
     "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
-    "@testing-library/react": "^16.3.3",
     "@deepseek-ai/cordis": "workspace:~",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "solid-js": "2.0.6"
   },
   "files": [
     "locale/*.json",

@@ -5362,6 +5362,15 @@ importers:
       '@tanstack/react-virtual':
         specifier: 3.14.10
         version: 3.14.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@deepseek-ai/dsh-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@solidjs/web':
+        specifier: 2.0.6
+        version: 2.0.6(solid-js@2.0.6)
+      solid-js:
+        specifier: 2.0.6
+        version: 2.0.6
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -6050,15 +6059,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-workspace':
         specifier: workspace:*
         version: link:../ui-workspace
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
+      solid-js:
+        specifier: 2.0.6
+        version: 2.0.6
 
   packages/client/ui-dockkit:
     devDependencies:
@@ -6404,9 +6407,15 @@ importers:
       '@deepseek-ai/dsh-client-ui-theme':
         specifier: workspace:*
         version: link:../ui-theme
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
+      '@deepseek-ai/dsh-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@solidjs/web':
+        specifier: 2.0.6
+        version: 2.0.6(solid-js@2.0.6)
+      solid-js:
+        specifier: 2.0.6
+        version: 2.0.6
 
   packages/client/ui-message-feedback:
     devDependencies:
@@ -7335,9 +7344,12 @@ importers:
       '@deepseek-ai/dsh-util-text-secrets':
         specifier: workspace:*
         version: link:../../util/text-secrets
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
+      '@solidjs/web':
+        specifier: 2.0.6
+        version: 2.0.6(solid-js@2.0.6)
+      solid-js:
+        specifier: 2.0.6
+        version: 2.0.6
 
   packages/client/ui-session:
     devDependencies:

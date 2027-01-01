@@ -18,9 +18,12 @@ import { fileReferenceRule, folderReferenceRule } from '../../ui-reference/src/c
 import { FileReference, FolderReference } from '../../ui-reference/src/client/FileReference.tsx'
 import { zh as referenceZh } from '../../ui-reference/src/client/locales.ts'
 import { createSecretRule } from '../../ui-secret-mask/src/client/secret-rule.ts'
-import { SecretText } from '../../ui-secret-mask/src/client/SecretText.tsx'
+import { SecretText as SecretView } from '../../ui-secret-mask/src/client/SecretText.solid.tsx'
+import { solidInline } from '@deepseek-ai/dsh-client-ui-renderer/src/client/solid-leaf.ts'
 import { goalCommandReferenceRule } from '../../ui-goal/src/client/user-text-rules.ts'
 import { GoalCommandReference } from '../../ui-goal/src/client/GoalCommandReference.tsx'
+
+const SecretText = solidInline(SecretView)
 
 /** Actions supplied by the unit's business-injection fixture, not by UserText owner data. */
 interface UserTextFixtureActions {

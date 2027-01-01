@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { renderSolid } from '@deepseek-ai/dsh-client-test-runtime/src/solid.ts'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { SlotTestRuntime, StaticRemoteAccess } from '@deepseek-ai/dsh-client-test-runtime'
 import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { apply, inject } from '../src/client/index.ts'
-import { NativeDirectoryFlow } from '../src/client/flow.ts'
+import { NativeDirectoryFlow, type NativeDirectoryFlowProps } from '../src/client/flow.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
 const desktopIpc = await vi.hoisted(async () => {
@@ -25,7 +25,13 @@ vi.mock('../../../../apps/desktop/src/preload-theme.ts', () => ({ syncNativeThem
 vi.mock('../../../../apps/desktop/src/preload-caption.ts', () => ({ installWorkspaceCaption: vi.fn() }))
 vi.mock('../../../../apps/desktop/src/preload-mandatory-overlay.ts', () => ({ installMandatoryUpdateOverlay: vi.fn() }))
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); desktopIpc.invoke.mockReset(); desktopIpc.on.mockReset() })
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); desktopIpc.invoke.mockReset(); desktopIpc.on.mockReset() })
+
+function mountFlow(props: NativeDirectoryFlowProps) {
+  const view = renderSolid(NativeDirectoryFlow, props)
+  onTestFinished(view.unmount)
+  return view
+}
 
 const FACTORY = 'factory:directory.browser.native'
 
@@ -140,18 +146,19 @@ describe('directory-picker-native client half', () => {
     let resolve!: (path: string | null) => void
     const pick = vi.fn(() => new Promise<string | null>((settle) => { resolve = settle }))
     const first = owner()
-    const view = render(<NativeDirectoryFlow {...first} pick={pick} />)
+    const view = mountFlow({ ...first, pick })
     expect(pick).toHaveBeenCalledOnce()
     // Re-renders while open (busy flips, handler identity changes) must not relaunch the chooser.
     const second = owner()
-    view.rerender(<NativeDirectoryFlow {...second} busy pick={pick} />)
+    view.rerender({ ...second, busy: true, pick })
     expect(pick).toHaveBeenCalledOnce()
     // Even a fresh injected face (re-registration re-runs the inject factory)
     // must not relaunch while the same request is still open.
     const replacedPick = vi.fn(() => new Promise<string | null>(() => {}))
-    view.rerender(<NativeDirectoryFlow {...second} busy pick={replacedPick} />)
+    view.rerender({ ...second, busy: true, pick: replacedPick })
     expect(replacedPick).not.toHaveBeenCalled()
-    await act(async () => { resolve('/tmp/project') })
+    resolve('/tmp/project')
+    await Promise.resolve()
     expect(second.onPicked).toHaveBeenCalledWith('/tmp/project')
     expect(first.onPicked).not.toHaveBeenCalled()
   })
@@ -160,12 +167,13 @@ describe('directory-picker-native client half', () => {
     let resolve!: (path: string | null) => void
     const pick = vi.fn(() => new Promise<string | null>((settle) => { resolve = settle }))
     const props = owner()
-    const view = render(<NativeDirectoryFlow {...props} pick={pick} />)
+    const view = mountFlow({ ...props, pick })
     expect(pick).toHaveBeenCalledOnce()
     view.unmount()
     // The dead instance must neither adopt nor error; the owner's callbacks
     // stay untouched by the orphaned chooser's answer.
-    await act(async () => { resolve('/tmp/late') })
+    resolve('/tmp/late')
+    await Promise.resolve()
     expect(props.onPicked).not.toHaveBeenCalled()
     expect(props.onCancel).not.toHaveBeenCalled()
     expect(props.onError).not.toHaveBeenCalled()
@@ -174,42 +182,43 @@ describe('directory-picker-native client half', () => {
     let reject!: (reason: unknown) => void
     const failing = vi.fn(() => new Promise<string | null>((_settle, rejectPick) => { reject = rejectPick }))
     const late = owner()
-    const failingView = render(<NativeDirectoryFlow {...late} pick={failing} />)
+    const failingView = mountFlow({ ...late, pick: failing })
     failingView.unmount()
-    await act(async () => { reject(new Error('too late')) })
+    reject(new Error('too late'))
+    await Promise.resolve()
     expect(late.onError).not.toHaveBeenCalled()
   })
 
   it('reports null as cancellation and re-arms after the owner withdraws open', async () => {
     const pick = vi.fn(async () => null as string | null)
     const props = owner()
-    const view = render(<NativeDirectoryFlow {...props} pick={pick} />)
-    await act(async () => {})
+    const view = mountFlow({ ...props, pick })
+    await Promise.resolve()
     expect(props.onCancel).toHaveBeenCalledOnce()
     expect(props.onPicked).not.toHaveBeenCalled()
     // Withdraw and reopen: a fresh request runs a fresh pick.
-    view.rerender(<NativeDirectoryFlow {...props} open={false} pick={pick} />)
-    view.rerender(<NativeDirectoryFlow {...props} pick={pick} />)
-    await act(async () => {})
+    view.rerender({ ...props, open: false, pick })
+    view.rerender({ ...props, pick })
+    await Promise.resolve()
     expect(pick).toHaveBeenCalledTimes(2)
   })
 
   it('folds pick failures into onError messages', async () => {
     const props = owner()
-    render(<NativeDirectoryFlow {...props} pick={vi.fn(async () => { throw new Error('no chooser installed') })} />)
-    await act(async () => {})
+    mountFlow({ ...props, pick: vi.fn(async () => { throw new Error('no chooser installed') }) })
+    await Promise.resolve()
     expect(props.onError).toHaveBeenCalledWith('no chooser installed')
 
     const nonError = owner()
-    render(<NativeDirectoryFlow {...nonError} pick={vi.fn(async () => { throw 'denied' })} />)
-    await act(async () => {})
+    mountFlow({ ...nonError, pick: vi.fn(async () => { throw 'denied' }) })
+    await Promise.resolve()
     expect(nonError.onError).toHaveBeenCalledWith('denied')
   })
 
   it('renders nothing while closed and while open', () => {
-    const closed = render(<NativeDirectoryFlow {...owner({ open: false })} pick={vi.fn(async () => null)} />)
+    const closed = mountFlow({ ...owner({ open: false }), pick: vi.fn(async () => null) })
     expect(closed.container.innerHTML).toBe('')
-    const opened = render(<NativeDirectoryFlow {...owner()} pick={vi.fn(async () => null)} />)
+    const opened = mountFlow({ ...owner(), pick: vi.fn(async () => null) })
     expect(opened.container.innerHTML).toBe('')
   })
 })

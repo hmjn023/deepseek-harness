@@ -2,6 +2,7 @@
 import { createEffect, createMemo, createSignal, Errored, flush, For, untrack, type Accessor } from 'solid-js'
 import { render, type JSX } from '@solidjs/web'
 import type { ScopedStandardSourceBinding, SlotRendererHost, StandardSourceBinding, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SolidProjection } from './solid-leaf.ts'
 import { SlotAssemblyError } from './errors.ts'
 import { localeSeat, noLocale } from './locale.ts'
 import { registryVersion } from './snapshot.ts'
@@ -11,6 +12,20 @@ import { bindSolidSelector, standardSelectors } from './solid-selector.ts'
 interface SolidView {
   readonly className: string | null | undefined
   readonly body: (props: Accessor<object>) => JSX.Element
+}
+
+type Composite = (props: Accessor<object>, project: SolidProjection) => JSX.Element
+const composites = new WeakMap<object, Composite>()
+
+/**
+ * Remember registrations that consume raw sources and project nested children.
+ * @param component - stable registration identity.
+ * @param body - view before adapting it to a mixed parent.
+ */
+export function rememberComposite<P extends object>(
+  component: object, body: (props: Accessor<P>, project: SolidProjection) => JSX.Element,
+): void {
+  composites.set(component, body as Composite)
 }
 
 const views = new WeakMap<object, SolidView>()
@@ -32,8 +47,8 @@ export function rememberView<P extends object>(component: object, view: {
  * @param entry - registration being composed.
  * @returns whether this registration has a native Solid body.
  */
-export function isSolidEntry(entry: StoredEntry): boolean {
-  return views.has(entry.component as object)
+export function isSolidEntry(entry: { component: unknown }): boolean {
+  return views.has(entry.component as object) || composites.has(entry.component as object)
 }
 
 /**
@@ -45,7 +60,7 @@ export function isSolidEntry(entry: StoredEntry): boolean {
 export function hasSolidViews(host: SlotRendererHost, key: string): boolean {
   const entries = host.entriesOf(key)
   return entries.length > 0 && entries.every(entry =>
-    entry.children === undefined && isSolidEntry(entry))
+    entry.children === undefined && views.has(entry.component as object))
 }
 
 /** Committed inputs from the declaring owner. */
@@ -54,6 +69,10 @@ export interface SolidOutletInput extends SlotSelection {
   readonly optional?: boolean
   readonly binding?: StandardSourceBinding | undefined
   readonly injected: object | undefined
+  readonly application?: {
+    project: SolidProjection
+    children: (entry: StoredEntry) => object
+  }
   readonly attach?: (entry: StoredEntry, target: HTMLElement) => () => void
 }
 
@@ -71,7 +90,9 @@ function SolidEntry(props: {
 }): JSX.Element {
   const { host, entry, input, row, inject, revision, root } = props
   const view = views.get(entry.component as object)
-  if (!view) throw new SlotAssemblyError('Unrecognized Solid entry')
+  const application = untrack(input).application
+  const composite = application && composites.get(entry.component as object)
+  if (!view && !composite) throw new SlotAssemblyError('Unrecognized Solid entry')
   const binding = createMemo(() => input().binding)
   const store = createMemo(() => {
     const current = binding()
@@ -98,8 +119,10 @@ function SolidEntry(props: {
       kit['t'] = localeSeat(host.locale, entry.locale)
     }
     if (owner.kind === 'chain') kit['matched'] = row().matched
-    return { ...kit, ...injected(), ...owner.injected, ...owner.owner }
+    return { ...kit, ...application?.children(entry), ...injected(), ...owner.injected, ...owner.owner }
   })
+  if (application && composite) return composite(values, application.project)
+  if (!view) throw new SlotAssemblyError('Missing Solid view')
   const body = view.body(values)
   return view.className === null ? body : <div class={view.className}>{body}</div>
 }
@@ -125,7 +148,7 @@ export function mountSolidSlot(
     const rows = createMemo(() => {
       version()
       // A mixed registration transfers ownership back to the parent at the next commit.
-      return initial.kind === 'list' || hasSolidViews(host, key) ? selectSlotRows(host, key, input()) : []
+      return initial.application || initial.kind === 'list' || hasSolidViews(host, key) ? selectSlotRows(host, key, input()) : []
     })
     createEffect(() => {
       const first = rows()[0]
@@ -141,7 +164,12 @@ export function mountSolidSlot(
       {(row) => {
         const entry = untrack(row).entry
         if (!entry) return failed()
-        if (initial.kind === 'list' && !isSolidEntry(entry)) {
+        if (initial.application && !isSolidEntry(entry)) {
+          const target = <div style={{ display: 'contents' }} /> as HTMLElement
+          createEffect(() => target, node => initial.attach?.(entry, node))
+          return target
+        }
+        if (initial.kind === 'list' && !views.has(entry.component as object)) {
           const target = <div data-plugin={entry.module ?? ''} data-slot-item="" style={{ display: 'contents' }} /> as HTMLElement
           createEffect(() => target, node => initial.attach?.(entry, node))
           return target

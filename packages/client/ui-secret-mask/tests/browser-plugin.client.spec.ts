@@ -6,7 +6,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/assembly.ts'
-import { SecretText } from '../src/client/SecretText.tsx'
+import { isSolidEntry } from '@deepseek-ai/dsh-client-ui-renderer/src/client/solid-slot.solid.tsx'
 import { NS } from '../src/client/locales.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
@@ -35,8 +35,9 @@ describe('apply', () => {
     await fiber.await()
     expect(ctx.uiConversation.userText.entries().map(rule => rule.id)).toEqual(['secret'])
     expect(ctx.slots.entries('conversation.user.text.node')).toMatchObject([
-      { options: { key: 'secret' }, component: SecretText },
+      { options: { key: 'secret' } },
     ])
+    expect(isSolidEntry(ctx.slots.entries('conversation.user.text.node')[0]!)).toBe(true)
     expect(ctx.locale.bind(NS)('secret.reveal')).toBe('Show secret')
 
     await fiber.dispose()

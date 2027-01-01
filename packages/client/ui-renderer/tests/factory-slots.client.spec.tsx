@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createEffect, flush, onCleanup, untrack } from 'solid-js'
 import { StrictMode, useEffect, useState, type ReactNode } from 'react'
 import { act, fireEvent } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -7,7 +8,7 @@ import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/c
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ActionsDecl, FactoryComponentPropsOf, FactoryLocalComponentPropsOf, HostObservable,
-  PropsRenderFactories, PropsRuntime, StoreHandle, StoreInstanceLike,
+  PropsRenderFactories, PropsRuntime, SlotComponent, StoreHandle, StoreInstanceLike,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { StaleAuthorizationError } from '@deepseek-ai/dsh-client-ui-slots/client'
 
@@ -184,7 +185,7 @@ function installLocale(runtime: SlotTestRuntime) {
 function registerFactory(
   runtime: SlotTestRuntime,
   storeFactory: () => CounterStore,
-  component: (props: FactoryProps) => ReactNode = FactoryBody,
+  component: SlotComponent<FactoryProps> = FactoryBody,
 ): () => void {
   const suffix = observable('suffix')
   return runtime.slots.registerFactory({
@@ -268,7 +269,7 @@ describe('Factory rendering', () => {
     await runtime.dispose()
   })
 
-  it('mints one exclusive handle per rendered Session incarnation', async () => {
+  it.each(['mixed', 'solid'])('mints one exclusive handle per rendered Session incarnation (%s)', async (mode) => {
     const runtime = await SlotTestRuntime.create()
     await runtime.sessions.add({ id: 's1' })
     const first = runtime.sessions.retainFor(runtime.ctx, sid('s1'))
@@ -281,7 +282,14 @@ describe('Factory rendering', () => {
         handles.push(handle)
         return handle
       },
-    }, ({ useStore, sessionId }) => <span>{sessionId}:{useStore(state => state.count)}</span>)
+    }, mode === 'solid'
+      ? runtime.slots.solid.component<FactoryComponentPropsOf<'renderer.session-store-factory'>>((props) => {
+        const count = untrack(props).selectStore(state => state.count)
+        const element = document.createElement('span')
+        createEffect(() => `${props().sessionId}:${count()}`, (text) => { element.textContent = text })
+        return element
+      })
+      : ({ useStore, sessionId }) => <span>{sessionId}:{useStore(state => state.count)}</span>)
     let selectReference: ((reference: SessionReference) => void) | undefined
     await runtime.root.declare(SESSION_AREA, ({ renderFactorySlot, SessionProvider }) => {
       const [reference, select] = useState(first)
@@ -727,4 +735,41 @@ describe('Factory rendering', () => {
     collisionSpy.mockRestore()
     await collisionRuntime.dispose()
   })
+})
+
+it('retains independent Solid Factory owners and their child outlets across locale changes', async () => {
+  const runtime = await SlotTestRuntime.create()
+  const revision = installLocale(runtime)
+  const disposed = vi.fn()
+  registerFactory(runtime, counterHandle, runtime.slots.solid.component<FactoryProps>((props, project) => {
+    const { selectStore, selectSuffix } = untrack(props)
+    const count = selectStore(state => state.count)
+    const suffix = selectSuffix(value => value)
+    const container = document.createElement('section')
+    const button = container.appendChild(document.createElement('button'))
+    const target = container.appendChild(document.createElement('div'))
+    button.onclick = () => { props().actions.increment() }
+    createEffect(() => `${props().label}:${count()}:${suffix()}`, (text) => { button.textContent = text })
+    const bind = project(() => props().renderSlot('renderer.factory.child', {}))
+    onCleanup(bind(target))
+    onCleanup(() => { disposed() })
+    return container
+  }))
+  runtime.slots.register({ name: 'renderer.factory.child', id: 'child' }, () => <small>child</small>)
+  await runtime.root.declare({}, ({ renderFactorySlot }: PropsRuntime<'root'> & PropsRenderFactories) => <>
+    {renderFactorySlot('renderer.factory', { label: 'A' })}
+    {renderFactorySlot('renderer.factory', { label: 'B' })}
+  </>)
+  const view = runtime.renderRoot()
+  const first = view.getByText('A:0:suffix')
+  const children = view.getAllByText('child')
+  expect(children).toHaveLength(2)
+  fireEvent.click(first)
+  act(() => { flush(); revision.set({ revision: 1 }); flush() })
+  expect(view.getByText('A:1:suffix')).toBe(first)
+  expect(view.getByText('B:0:suffix')).toBeTruthy()
+  expect(view.getAllByText('child')[0]).toBe(children[0])
+  expect(disposed).not.toHaveBeenCalled()
+  await runtime.dispose()
+  expect(disposed).toHaveBeenCalledTimes(2)
 })

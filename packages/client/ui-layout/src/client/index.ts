@@ -11,8 +11,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PanelInfo } from './service.ts'
-import { AppFrame } from './AppFrame.tsx'
-import type { AppFrameInjected } from './AppFrame.tsx'
+import { AppFrame } from './AppFrame.solid.tsx'
+import type { AppFrameInjected, AppFrameProps } from './AppFrame.solid.tsx'
 import { createLayoutStore, LAYOUT_WIDTHS_STORAGE_KEY, saveLayoutWidths } from './stores.ts'
 import { LayoutController } from './service.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -210,7 +210,7 @@ export function apply(ctx: ClientContext): void {
       },
       store,
       inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied } }),
-    }, AppFrame)
+    }, ctx.slots.solid.component<AppFrameProps>(AppFrame))
     const disposeShortcut = ctx.shortcuts.register({
       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],
       defaults: {

@@ -21,7 +21,7 @@ import css from './MarkdownText.module.css'
 export type { MarkdownCodeLabels, MarkdownFileMentions, MarkdownLabels, MarkdownPathImages } from './render.tsx'
 
 /** One settled full render: parse with math, resolve references, append the footnote section. */
-function renderSettled(
+export function renderSettled(
   text: string,
   labels: MarkdownLabels,
   fileMentions: MarkdownFileMentions | undefined,
@@ -61,7 +61,7 @@ function renderSettled(
  * rendering consumed (footnote numbering assigned to frozen references is
  * final, so the tail continues from a copy of it each frame).
  */
-class StreamingRenderer {
+export class StreamingRenderer {
   private readonly parser = new IncrementalMarkdownParser(parseGfm)
   private generation = -1
   private frozenCount = 0

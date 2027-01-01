@@ -1,25 +1,28 @@
 // @vitest-environment jsdom
-import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 /** Frame interactions with a real store and explicitly driven browser measurements. */
-import type { GlobalStandardProps, RenderOpts } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { allowAllAccess, bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
+import type { RenderOpts } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { AppFrame } from '../src/client/AppFrame.tsx'
-import type { AppFrameProps } from '../src/client/AppFrame.tsx'
+import { createEffect, createMemo, flush } from 'solid-js'
+import { bindSolidSelector, renderSolid } from '@deepseek-ai/dsh-client-test-runtime/src/solid.ts'
+import { AppFrame } from '../src/client/AppFrame.solid.tsx'
+import type { AppFrameProps } from '../src/client/AppFrame.solid.tsx'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
 import { createLayoutStore } from '../src/client/stores.ts'
-import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
-const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
+const mounts: Array<() => void> = []
+function cleanup() {
+  for (const dispose of mounts.splice(0)) dispose()
+}
+function act(run: () => void) {
+  run()
+  flush()
+}
+
 let selectedSession: SessionId | undefined
 let selectedSessionTitle: string | undefined
 let workspacesReady = true
-type AttentionSnapshot = Parameters<Parameters<AppFrameProps['useSessionStatus']>[0]>[0]
-const noAttention: AttentionSnapshot = new Map()
-const useSessionStatus: AppFrameProps['useSessionStatus'] = selector => selector(noAttention)
 
 let observers: ResizeObserverStub[]
 class ResizeObserverStub {
@@ -64,15 +67,15 @@ function resize(width: number): void {
   })
 }
 
-function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlot']) {
+function mountFrame(windowWidth = frameWidth) {
   vi.stubGlobal('innerWidth', windowWidth)
   const instance = createLayoutStore().create()
   const slotCalls: { key: string; props: object; options: RenderOpts | undefined }[] = []
   const renderSlot: AppFrameProps['renderSlot'] = (key, owner, options) => {
     slotCalls.push({ key, props: owner, options })
-    return content?.(key, owner, options) ?? <div data-testid={`${key}-content`} data-entry-key={options?.entryKey} />
+    return key
   }
-  const useSessions: AppFrameProps['useSessions'] = sel => sel({
+  const sessions = () => ({
     ids: selectedSession === undefined ? [] : [selectedSession],
     byId: selectedSession === undefined ? {} : {
       [selectedSession]: {
@@ -80,41 +83,49 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
         ...(selectedSessionTitle === undefined ? {} : { title: selectedSessionTitle }),
       },
     },
-    phase: 'ready',
+    phase: 'ready' as const,
     projectionsBySession: {},
   })
-  const workspaceState: WorkspaceSnapshot = {
-    items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
-    ...(workspacesReady ? {} : { state: 'loading' as const, phase: 'pending' as const }),
-  }
-  const useStore = bindSnapshotSelector(instance)
-  const usePanelInfo = bindSnapshotSelector({
+  const panelInfo = {
     getSnapshot: () => instance.getSnapshot().panelInfo,
-    subscribe: listener => instance.subscribe(listener),
-  })
-  const element = () => (
-    <AppFrame
-      useStore={useStore}
-      actions={instance.actions}
-      renderSlot={renderSlot}
-      useSessions={useSessions}
-      usePanelInfo={usePanelInfo}
-      useFoldedLandscape={bindSnapshotSelector(foldedLandscape)}
-      useSidebarOccupied={bindSnapshotSelector(sidebarOccupied)}
-      useSessionStatus={useSessionStatus}
-      useSessionRetainInfo={() => undefined}
-      useContextMenu={contextMenuHook()} useResource={useResource}
-      useWorkspaces={sel => sel(workspaceState)}
-      {...allowAllAccess}
-      {...responsiveHooks()} {...themeHooks()}
-      t={key => key === 'brand.localBuild' ? 'DSH Local Build' : key}
-    />
-  )
-  const utils = render(element())
+    subscribe: (listener: () => void) => instance.subscribe(listener),
+  }
+  const inputs = () => ({ sessions: sessions(), workspacesReady })
+  const utils = renderSolid(input => AppFrame(() => ({
+    actions: instance.actions,
+    renderSlot,
+    selectSessions: select => createMemo(() => select(input().sessions)),
+    selectPanelInfo: bindSolidSelector(() => panelInfo),
+    selectStore: bindSolidSelector(() => instance),
+    selectFoldedLandscape: bindSolidSelector(() => foldedLandscape),
+    selectSidebarOccupied: bindSolidSelector(() => sidebarOccupied),
+    t: key => key === 'brand.localBuild' ? 'DSH Local Build' : key,
+  }), (read) => {
+    const child = document.createElement('div')
+    createEffect(() => {
+      const key = read()
+      if (typeof key !== 'string') throw new Error('Expected the outlet key')
+      return { key, entryKey: slotCalls.at(-1)?.options?.entryKey }
+    }, ({ key, entryKey }) => {
+      child.dataset.testid = `${key}-content`
+      if (entryKey) child.dataset.entryKey = entryKey
+    })
+    return (target) => {
+      target.appendChild(child)
+      return () => { child.remove() }
+    }
+  }), inputs())
+  mounts.push(utils.unmount)
+  const queryByTestId = (id: string) => utils.container.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+  const getByTestId = (id: string) => {
+    const element = queryByTestId(id)
+    if (!element) throw new Error(`missing ${id}`)
+    return element
+  }
   const frame = utils.container.firstElementChild as HTMLElement
   return {
-    ...utils, instance, frame, slotCalls,
-    rerenderFrame: () => { utils.rerender(element()) },
+    ...utils, instance, frame, slotCalls, getByTestId, queryByTestId,
+    rerenderFrame: () => { utils.rerender(inputs()) },
     rightOwner: () => slotCalls.findLast(c => c.key === 'rightbar')!.props as RightbarOwnerProps,
     sidebarOwner: () => slotCalls.findLast(c => c.key === 'sidebar')!.props as SidebarOwnerProps,
   }
@@ -324,7 +335,7 @@ describe('AppFrame normal width concessions', () => {
     act(() => { instance.actions.setSidebar(360); instance.actions.toggleSidebar() })
     const sidebar = getByTestId('sidebar-content')
     expect(tracks(frame)[0]).toBe(360)
-    fireEvent.transitionEnd(frame, { propertyName: 'grid-template-columns' })
+    act(() => { frame.dispatchEvent(Object.assign(new Event('transitionend'), { propertyName: 'grid-template-columns' })) })
     act(() => { foldedLandscape.set(true) })
     expect(tracks(frame)).toEqual([475.5, 0])
     expect(frame.dataset.animating).toBe('true')
@@ -340,7 +351,7 @@ describe('AppFrame normal width concessions', () => {
     resize(951)
     act(() => { instance.actions.toggleSidebar() })
     expect(tracks(frame)[0]).toBe(475.5)
-    fireEvent.transitionEnd(frame, { propertyName: 'grid-template-columns' })
+    act(() => { frame.dispatchEvent(Object.assign(new Event('transitionend'), { propertyName: 'grid-template-columns' })) })
     act(() => { foldedLandscape.set(false) })
     expect(tracks(frame)[0]).toBe(360)
     expect(frame.dataset.animating).toBe('true')
@@ -843,7 +854,7 @@ describe('sidebar drawer', () => {
     expect(sidebar.parentElement?.hasAttribute('inert')).toBe(true)
     const mask = frame.querySelector('[data-sidebar-mask]')
     expect(mask).not.toBeNull()
-    fireEvent.click(mask!)
+    act(() => { mask!.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     expect(sidebarOwner().collapsed).toBe(true)
     act(() => { instance.actions.toggleSidebar() })
     expect(tracks(frame)).toEqual([0, 0])
@@ -852,7 +863,7 @@ describe('sidebar drawer', () => {
     expect(main.closest('[inert]')).not.toBeNull()
     expect(leading.closest('[inert]')).not.toBeNull()
     expect(frame.querySelector('[data-side="sidebar"]')).toBeNull()
-    fireEvent.click(frame.querySelector('[aria-hidden="true"]')!)
+    act(() => { frame.querySelector<HTMLElement>('[aria-hidden="true"]')!.click() })
     expect(sidebarOwner().collapsed).toBe(true)
     expect(main.closest('[inert]')).toBeNull()
     expect(getByTestId('sidebar-content')).toBe(sidebar)

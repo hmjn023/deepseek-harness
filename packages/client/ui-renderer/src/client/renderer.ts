@@ -4,6 +4,8 @@ import { flushSync } from 'react-dom'
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { UiRendererService } from './index.ts'
+import { rendererHost } from './registry.ts'
+import { mountSolidApplication } from './scoped-slots.tsx'
 import { buildRenderApp } from './app.tsx'
 import { createDocumentPortal } from './document-portal.tsx'
 import { bindDocumentViewport } from './document-viewport.ts'
@@ -58,7 +60,7 @@ interface RendererMount {
   readonly styles: DocumentStyles
   readonly errors: RootErrorCapture
   releaseDocumentProps?: () => void
-  root?: Root
+  root?: Pick<Root, 'unmount'>
   releasing?: boolean
 }
 
@@ -81,7 +83,8 @@ export class UiRenderer implements UiRendererService {
       mounted.releaseDocumentProps = this.ctx.slots.provideRoot({
         props: { useDocumentPortal: () => Portal, useDocumentViewport: bindDocumentViewport(page) },
       })
-      const root = mountApp(container, buildRenderApp({ ctx: this.ctx }), mounted.errors)
+      const root = mountSolidApplication(container, this.ctx.slots[rendererHost](), mounted.errors)
+        ?? mountApp(container, buildRenderApp({ ctx: this.ctx }), mounted.errors)
       if (this.current !== mounted) {
         mounted.errors.run(() => { root.unmount() })
         throw new Error('renderer: disposed during application mount')

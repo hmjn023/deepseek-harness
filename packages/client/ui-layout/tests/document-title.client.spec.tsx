@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { flush } from 'solid-js'
+import { bindSolidSelector, renderSolid } from '@deepseek-ai/dsh-client-test-runtime/src/solid.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { DocumentTitle } from '../src/client/DocumentTitle.tsx'
+import { DocumentTitle } from '../src/client/DocumentTitle.ts'
 import type { MainPanelId, PanelInfo } from '../src/client/service.ts'
+
+const mounts: Array<() => void> = []
+function cleanup() {
+  for (const dispose of mounts.splice(0)) dispose()
+}
+function act(run: () => void) {
+  run()
+  flush()
+}
 
 let originalTitle: string
 beforeEach(() => { originalTitle = document.title })
@@ -25,15 +34,21 @@ function titleSources() {
   const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
   return {
     sessionId, sessions, panelInfo,
-    props: { useSessions: bindSnapshotSelector(sessions), usePanelInfo: bindSnapshotSelector(panelInfo) },
+    props: { selectSessions: bindSolidSelector(() => sessions), selectPanelInfo: bindSolidSelector(() => panelInfo) },
   }
+}
+
+function mount(props: ReturnType<typeof titleSources>['props'], product: string) {
+  const view = renderSolid(() => DocumentTitle({ ...props, productTitle: () => product }), props)
+  mounts.push(view.unmount)
+  return view
 }
 
 describe('DocumentTitle', () => {
   it('projects a durable title and restores the product title', () => {
     const { sessionId, sessions, props } = titleSources()
     document.title = 'stale title'
-    const mounted = render(<DocumentTitle {...props} productTitle="DeepSeek Harness" />)
+    const mounted = mount(props, 'DeepSeek Harness')
     expect(document.title).toBe('DeepSeek Harness')
     act(() => { sessions.update((state) => { state.byId[sessionId]!.title = 'First title' }) })
     expect(document.title).toBe('First title — DeepSeek Harness')
@@ -54,7 +69,7 @@ describe('DocumentTitle', () => {
   it('uses the localized product title supplied by the frame', () => {
     const { sessionId, sessions, props } = titleSources()
     sessions.update((state) => { state.byId[sessionId]!.title = 'First title' })
-    const mounted = render(<DocumentTitle {...props} productTitle="DSH Local Build" />)
+    const mounted = mount(props, 'DSH Local Build')
     expect(document.title).toBe('First title — DSH Local Build')
     mounted.unmount()
     expect(document.title).toBe('DSH Local Build')
@@ -63,7 +78,7 @@ describe('DocumentTitle', () => {
   it('keeps the product title across global panels and restores the latest Session title on return', () => {
     const { sessionId, sessions, panelInfo, props } = titleSources()
     sessions.update((state) => { state.byId[sessionId]!.title = 'Session title' })
-    render(<DocumentTitle {...props} productTitle="Product" />)
+    mount(props, 'Product')
     expect(document.title).toBe('Session title — Product')
     act(() => { panelInfo.set({ activePanelId: 'panel-a' as MainPanelId }) })
     expect(document.title).toBe('Product')
@@ -79,7 +94,7 @@ describe('DocumentTitle', () => {
   it('uses the product title when the current Session row is not available', () => {
     const { sessions, props } = titleSources()
     sessions.update((state) => { state.byId = {}; state.ids = [] })
-    render(<DocumentTitle {...props} productTitle="Product" />)
+    mount(props, 'Product')
     expect(document.title).toBe('Product')
   })
 })

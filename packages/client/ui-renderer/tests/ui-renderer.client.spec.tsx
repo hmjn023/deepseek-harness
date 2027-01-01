@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { onCleanup } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
@@ -353,4 +354,29 @@ describe('UI renderer plugin', () => {
     expect(ctx.get('uiRenderer')).toBeUndefined()
     expect(() => slots.renderSlot('root', {})).toThrow('not installed')
   })
+})
+
+it('owns the boot container in Solid and releases projected children on unmount', async () => {
+  const { ctx, slots } = await bench()
+  const el = container()
+  el.innerHTML = '<div data-dsh-boot>Loading</div>'
+  const released = vi.fn()
+  function Child() {
+    useLayoutEffect(() => () => { released() }, [])
+    return <input defaultValue="child" />
+  }
+  slots.register({ name: 'root' }, slots.solid.component<object>((_, project) => {
+    const section = document.createElement('section')
+    const bind = project(() => <Child />)
+    const release = bind(section)
+    onCleanup(release)
+    return section
+  }))
+  let unmount!: () => void
+  act(() => { unmount = ctx.get('uiRenderer')!.mount(el) })
+  expect(el.querySelector('[data-dsh-boot]')).toBeNull()
+  expect(el.querySelector<HTMLInputElement>('[data-slot="root"] > section > input')?.value).toBe('child')
+  act(() => { unmount() })
+  expect(released).toHaveBeenCalledOnce()
+  expect(el.childNodes).toHaveLength(0)
 })

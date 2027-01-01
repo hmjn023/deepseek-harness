@@ -4,12 +4,11 @@
  * Factories register unconditionally, and auto occupies the flows from the boot advertisement.
  */
 import { afterEach, expect, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
 import { createClientTest, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 
 const test = createClientTest({ roster: webApp })
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals() })
 
 const HOLES = [
   'conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow',

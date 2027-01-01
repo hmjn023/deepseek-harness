@@ -1,5 +1,6 @@
+/** @jsxImportSource @solidjs/web */
 /** Masked credential presentation with a per-value reveal control in interactive text. */
-import { useState } from 'react'
+import { createMemo, createSignal, For, type Accessor } from 'solid-js'
 import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NS } from './locales.ts'
@@ -12,10 +13,10 @@ const EYE_PATH = `${EYE_CONTOUR}M10 8C10 9.1 9.1 10 8 10C6.9 10 6 9.1 6 8C6 6.9 
 const EYE_OFF_PATH = `${EYE_CONTOUR}M2.5 2.5L13.5 13.5`
 const MASK_RUNS = new RegExp(`(\\${MASK}+)`, 'u')
 
-function EyeGlyph({ path }: { readonly path: string }) {
+function EyeGlyph(props: { readonly path: string }) {
   return (
-    <svg className={css.icon} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" aria-hidden="true">
-      <path d={path} />
+    <svg class={css.icon} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width={1.3} stroke-linecap="round" aria-hidden="true">
+      <path d={props.path} />
     </svg>
   )
 }
@@ -25,19 +26,13 @@ function EyeGlyph({ path }: { readonly path: string }) {
  * characters for copying and assistive technology but draw centered marks,
  * because a font's own asterisk sits near the cap height.
  */
-function MaskedText({ masked }: { readonly masked: string }) {
-  let offset = 0
-  return masked.split(MASK_RUNS).map((part) => {
-    const key = offset
-    offset += part.length
-    if (part === '') return null
-    return part.startsWith(MASK)
-      ? <span key={key} className={css.mask}>{part}</span>
-      : <span key={key}>{part}</span>
-  })
+function maskedText(masked: string) {
+  return <For each={masked.split(MASK_RUNS).filter(Boolean)}>
+    {part => <span class={part.startsWith(MASK) ? css.mask : undefined}>{part}</span>}
+  </For>
 }
 
-type SecretTextProps = UserTextNodeProps<'secret'> & PropsLocale<typeof NS>
+export type SecretTextProps = UserTextNodeProps<'secret'> & PropsLocale<typeof NS>
 
 /**
  * Draw one credential masked; interactive text adds a control that reveals or hides this value.
@@ -45,22 +40,26 @@ type SecretTextProps = UserTextNodeProps<'secret'> & PropsLocale<typeof NS>
  * @param props - masked node, original spelling, interaction mode, and locale seat.
  * @returns an inline masked run with an optional reveal control.
  */
-export function SecretText({ node, raw, interactive, t }: SecretTextProps) {
-  // Holding the revealed value instead of a flag re-masks a different credential that reuses this element.
-  const [revealedRaw, setRevealedRaw] = useState<string | undefined>()
-  const revealed = interactive && revealedRaw === raw
+export function SecretText(props: Accessor<SecretTextProps>) {
+  // A different source or loss of interactivity always starts a fresh masked run.
+  const source = createMemo(() => props().interactive ? props().raw : undefined)
+  const disclosure = createMemo(() => {
+    source()
+    return createSignal(false)
+  })
+  const revealed = () => disclosure()[0]()
   return (
-    <span className={css.secret} data-secret="">
-      <span className={css.value}>{revealed ? raw : <MaskedText masked={node.data.masked} />}</span>
-      {interactive && (
+    <span class={css.secret} data-secret="">
+      <span class={css.value}>{revealed() ? props().raw : maskedText(props().node.data.masked)}</span>
+      {props().interactive && (
         <button
           type="button"
-          className={css.toggle}
-          aria-pressed={revealed}
-          aria-label={t(revealed ? 'secret.hide' : 'secret.reveal')}
-          onClick={() => { setRevealedRaw(revealed ? undefined : raw) }}
+          class={css.toggle}
+          aria-pressed={revealed() ? 'true' : 'false'}
+          aria-label={props().t(revealed() ? 'secret.hide' : 'secret.reveal')}
+          onClick={() => { disclosure()[1](current => !current) }}
         >
-          <EyeGlyph path={revealed ? EYE_OFF_PATH : EYE_PATH} />
+          <EyeGlyph path={revealed() ? EYE_OFF_PATH : EYE_PATH} />
         </button>
       )}
     </span>

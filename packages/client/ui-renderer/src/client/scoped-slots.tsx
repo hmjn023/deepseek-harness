@@ -6,7 +6,11 @@ import {
   Component, createContext, createRef, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type FC, type ReactNode,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createEffect, createMemo, type Accessor } from 'solid-js'
+import { createProjection } from './solid-leaf.ts'
+import { createRoot } from 'react-dom/client'
+import type { RootErrorCapture } from './root-errors.ts'
+import { createPortal, flushSync } from 'react-dom'
 import {
   SlotOwnershipError, StaleAuthorizationError, standardHookPropName,
   type ChainRenderOpts, type HocRenderOpts, type HostObservable, type KeyedStandardSource, type LocaleFace,
@@ -22,6 +26,7 @@ import {
 } from './bindings.tsx'
 import { localeSeat, noLocale } from './locale.ts'
 import { selectSlotRows } from './slot-selection.ts'
+import { bindSolidSelector } from './solid-selector.ts'
 import { hasSolidViews, isSolidEntry, mountSolidSlot, type SolidOutletInput } from './solid-slot.solid.tsx'
 import { registryVersion } from './snapshot.ts'
 import { SlotAssemblyError } from './errors.ts'
@@ -208,11 +213,11 @@ function runInject(
   const args: unknown[] = []
   if (binding !== undefined) args.push(binding.key)
   if (actions !== undefined) args.push(actions)
-  return bindInjectSources((inject as (...args: unknown[]) => InjectedProps)(...args))
+  return bindInjectSources((inject as (...args: unknown[]) => InjectedProps)(...args), 'component' in entry && isSolidEntry(entry))
 }
 
 /** Bind one entry-owned inject face on its existing cache axis. */
-function bindInjectSources(face: InjectedProps): InjectedProps {
+function bindInjectSources(face: InjectedProps, solid = false): InjectedProps {
   const sources = face['hooks']
   const keyedSources = face['keyedHooks']
   if (sources === undefined && keyedSources === undefined) return face
@@ -222,6 +227,7 @@ function bindInjectSources(face: InjectedProps): InjectedProps {
     (sources ?? {}) as Record<string, HostObservable<unknown>>,
   )) {
     const hookName = standardHookPropName(name)
+    if (solid) bound[`select${hookName.slice(3)}`] = bindSolidSelector(() => source)
     bound[hookName] = observableHook(source)
   }
   for (const [name, source] of Object.entries(
@@ -865,6 +871,11 @@ function factoryKit(
     registrationKit['useStore'] = observableHook(store)
     registrationKit['actions'] = store.actions
   }
+  if (isSolidEntry(definition)) {
+    registrationKit['__solidSources'] = { hooks: {
+      ...rootBinding.hooks, ...scopeBinding?.hooks, ...(store ? { store } : {}),
+    } }
+  }
   const childKit = factoryChildKit(host, definition, definition)
   if (childKit !== undefined) {
     registrationKit['renderSlot'] = childKit.renderSlot
@@ -889,10 +900,52 @@ interface FactoryOccurrenceProps {
   caller: FactoryRenderOwner
 }
 
+interface SolidFactoryInputs {
+  readonly inputProps: object
+  readonly scopeBinding?: StandardSourceBinding | undefined
+}
+
+/** Keep one occurrence identity per Solid owner. Locale changes only rebuild the
+ * translation seat, while re-binding the Session also refreshes scoped injections. */
+function solidFactoryController(host: SlotRendererHost, definition: StoredFactory) {
+  return (input: Accessor<SolidFactoryInputs>, occurrence: object) => {
+    const root = bindSolidSelector(() => host.root)(binding => binding)
+    const revision = bindSolidSelector(() => definition.locale ? host.locale ?? noLocale : noLocale)(value => value.revision)
+    const scope = createMemo(() => input().scopeBinding)
+    const assembly = createMemo(() => {
+      revision()
+      return factoryKit(host, definition, root(), scope(), occurrence)
+    })
+    const actions = createMemo(() => assembly().actions)
+    const injected = createMemo(() => runInject(definition, scope(), actions()))
+    createEffect(() => occurrence, current => host.retainFactoryOccurrence(definition, current))
+    return createMemo(() => {
+      const { kit } = assembly()
+      const extra = injected()
+      assertNoPropOverlap(`factory '${definition.name}' inject`, kit, extra)
+      const provided = { ...kit, ...extra }
+      const owner = input().inputProps
+      assertNoPropOverlap(`factory '${definition.name}' occurrence`, provided, owner)
+      return { ...provided, ...owner }
+    })
+  }
+}
+
 function FactoryOccurrence({ definition, inputProps, selected, caller, binding, maybeEpoch }: FactoryOccurrenceProps & {
   binding: StandardSourceBinding
   maybeEpoch: number
 }) {
+  const host = useHost()
+  // Local component selection still needs the mixed occurrence provider. Plain
+  // Solid definitions own their store lifetime and selector graph directly.
+  if (isSolidEntry(definition) && !definition.slots) {
+    if (definition.scope === 'session' && binding.key === undefined) {
+      throw new SlotAssemblyError(`strict session factory '${definition.name}' rendered without a scope binding`)
+    }
+    const Comp = definition.component as FC<InjectedProps>
+    return <Comp inputProps={inputProps} scopeBinding={definition.scope === 'root' ? undefined : binding}
+      __solidFactory={solidFactoryController(host, definition)} />
+  }
   if (definition.scope === 'root') {
     return <FactoryOccurrenceBody definition={definition} inputProps={inputProps} selected={selected} caller={caller} />
   }
@@ -1663,5 +1716,79 @@ export function createSlotRenderer(): SlotRenderer {
         </HostContext.Provider>
       )
     },
+  }
+}
+
+/**
+ * Start a Solid application directly in the boot container. Only projected children
+ * use the provider tree on the detached compatibility root.
+ * @param container - application host, initially empty or containing the boot screen.
+ * @param host - installed Slot renderer services.
+ * @param errors - shared synchronous error capture for child commits.
+ * @returns a release handle if the current winner is a Solid view.
+ */
+export function mountSolidApplication(container: HTMLElement, host: SlotRendererHost | undefined, errors: RootErrorCapture) {
+  const first = host?.entriesOfSlot('root')[0]
+  if (!host || !first || !isSolidEntry(first)) return undefined
+  const anchor = container.ownerDocument.createElement('div')
+  anchor.dataset.slot = 'root'
+  anchor.style.display = 'contents'
+  const outlets = new Map<string, ReactNode>()
+  let mixed: ReturnType<typeof createRoot> | undefined
+  let mounting = true
+  let closed = false
+  const renderChildren = () => {
+    if (closed || (!mixed && !outlets.size)) return
+    mixed ??= createRoot(container.ownerDocument.createDocumentFragment(), errors.options)
+    mixed.render(
+      <HostContext.Provider value={host}>
+        <RootStandardProvider>
+          <ScopeProvider scope="session-maybe">{[...outlets.values()]}</ScopeProvider>
+        </RootStandardProvider>
+      </HostContext.Provider>,
+    )
+  }
+  // Coalesce the six projections before paint. Scheduling a separate concurrent render
+  // would let a retained drawer keep its wide contents after the grid returned to a rail.
+  let queued = false
+  const commit = () => {
+    if (mounting || closed || queued) return
+    queued = true
+    queueMicrotask(() => {
+      queued = false
+      if (!closed) errors.run(() => { flushSync(renderChildren) })
+    })
+  }
+  let mounted: ReturnType<typeof mountSolidSlot> | undefined
+  const unmount = () => {
+    closed = true
+    try { mixed?.unmount() } finally {
+      try { mounted?.dispose() } finally { anchor.remove() }
+    }
+  }
+  container.appendChild(anchor)
+  try {
+    mounted = mountSolidSlot(anchor, host, 'root', {
+      kind: 'single', owner: {}, moduleName: '', injected: undefined,
+      application: {
+        project: createProjection(outlets, commit),
+        children: entry => ({
+          renderFactorySlot: boundRenderFactorySlot(entry),
+          ...(entry.children ? { renderSlot: boundRenderSlot(host, entry), renderSlotChain: boundRenderSlotChain(host, entry) } : {}),
+        }),
+      },
+      attach(entry, node) {
+        outlets.set('fallback', createPortal(<RootEntryOutlet entry={entry} ownerProps={{}} />, node))
+        commit()
+        return () => { outlets.delete('fallback'); commit() }
+      },
+    }, cachedRootInject)
+    mounting = false
+    errors.run(() => { flushSync(renderChildren) })
+    for (const child of [...container.childNodes]) if (child !== anchor) child.remove()
+    return { unmount }
+  } catch (error) {
+    unmount()
+    throw error
   }
 }

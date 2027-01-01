@@ -1,3 +1,4 @@
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Context } from '@deepseek-ai/cordis'
 import { compactionRows } from './compaction-preview.ts'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -10,7 +11,7 @@ import {
   CompactionNodeView, ContextMessageNodeView, InheritedHistoryNodeView, RetryNodeView, TurnErrorNodeView,
   TurnMaxTokensNodeView, UnknownNodeView, UserMessageNodeView,
 } from './MessageItem.tsx'
-import { DefaultReasoningBody, ReasoningContent } from './ReasoningContent.tsx'
+import { DefaultReasoningBody, ReasoningContent } from './ReasoningContent.ts'
 import { SystemPromptNodeView } from './SystemPromptRow.tsx'
 import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
 import { TurnTailNodeView } from './TurnTailNodeView.tsx'
@@ -30,7 +31,7 @@ export function registerChatNodeRenderers(
     name: 'conversation.chat.reasoning.content',
     scope: 'root',
     locale: NS,
-  }, ReasoningContent))
+  }, ctx.slots.solid.component<FactoryComponentPropsOf<'conversation.chat.reasoning.content'>>(ReasoningContent)))
   ctx.slots.inject('conversation.chat.reasoning.body', () => ctx.slots.register({
     name: 'conversation.chat.reasoning.body',
     priority: 100,

@@ -2,15 +2,15 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { RunningWhaleTail } from '../src/client/chat/RunningWhaleTail.tsx'
+import { renderSolid } from '@deepseek-ai/dsh-client-test-runtime/src/solid.ts'
+import { onTestFinished, describe, expect, it } from 'vitest'
+import { RunningWhaleTail } from '../src/client/chat/RunningWhaleTail.solid.tsx'
 
-afterEach(cleanup)
 
 describe('RunningWhaleTail', () => {
   it('renders a decorative mask seat and static SVG without inline styles', () => {
-    const view = render(<RunningWhaleTail />)
+    const view = renderSolid(RunningWhaleTail, {})
+    onTestFinished(view.unmount)
     const icon = view.container.firstElementChild!
     expect(icon.tagName).toBe('SPAN')
     expect(icon.getAttribute('aria-hidden')).toBe('true')

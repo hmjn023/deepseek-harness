@@ -3,8 +3,7 @@
  * (package-internal; the `./client` surface exposes only the Loader exports).
  * Same-package tests exercise it directly through this module.
  */
-import { useEffect, useRef } from 'react'
-import type { ReactElement } from 'react'
+import { createEffect, createMemo, onCleanup, untrack, type Accessor } from 'solid-js'
 // Type-only: the owner contract of the directory-flow holes.
 import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 
@@ -18,51 +17,26 @@ export interface NativeFlowInjected {
 export type NativeDirectoryFlowProps = DirectoryFlowOwnerProps & NativeFlowInjected
 
 /**
- * Renderless definition component: each rising `open` edge runs exactly one pick and
- * reports exactly one outcome; the ref arms once per open so re-renders (and
- * an adoption keeping `open` true while `busy`) never launch a second
- * chooser. The owner withdrawing `open` re-arms the next request.
- * @param props - owner conversation plus the injected pick call.
- * @returns nothing — the native chooser renders on the host display.
+ * Launch a single chooser for each rising open edge. A busy-state update or pick
+ * replacement never reopens the chooser. Resolve against the latest owner callbacks.
+ * @param props - live owner state, callbacks and injected native chooser.
+ * @returns no DOM because the chooser is hosted outside the page.
  */
-export function NativeDirectoryFlow(props: NativeDirectoryFlowProps): ReactElement | null {
-  const { open, pick } = props
-  const armed = useRef(false)
-  // Callbacks ride a ref so the settled pick reports through the owner's
-  // latest handlers, not the ones captured when the chooser opened.
-  const outcome = useRef(props)
-  outcome.current = props
-  // Unmount (HMR replacing the occupant) discards settlements wholesale: the
-  // dead instance must neither adopt a path nor drive the owner's error
-  // surface. The wire carries no per-request abort, so the native chooser
-  // survives until answered — its answer just lands nowhere; the replacement
-  // instance re-arms under the owner's still-open request. An injected-face
-  // identity change alone (re-registration) keeps the pending settlement:
-  // the native chooser is still the same dialog.
-  const alive = useRef(true)
-  useEffect(() => {
-    // StrictMode's development replay runs the cleanup once before the real
-    // lifetime: re-arm on setup or every outcome would be discarded.
-    alive.current = true
-    return () => { alive.current = false }
-  }, [])
-  useEffect(() => {
-    if (!open) {
-      armed.current = false
-      return
-    }
-    if (armed.current) return
-    armed.current = true
-    pick().then(
+export function NativeDirectoryFlow(props: Accessor<NativeDirectoryFlowProps>): null {
+  let alive = true
+  onCleanup(() => { alive = false })
+  const opened = createMemo(() => props().open)
+  createEffect(opened, (open) => {
+    if (!open) return
+    untrack(props).pick().then(
       (path) => {
-        if (!alive.current) return
-        if (path === null) outcome.current.onCancel(); else outcome.current.onPicked(path)
+        if (!alive) return
+        if (path === null) props().onCancel(); else props().onPicked(path)
       },
       (reason: unknown) => {
-        if (!alive.current) return
-        outcome.current.onError(reason instanceof Error ? reason.message : String(reason))
+        if (alive) props().onError(reason instanceof Error ? reason.message : String(reason))
       },
     )
-  }, [open, pick])
+  })
   return null
 }
