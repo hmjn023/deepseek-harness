@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { flush } from 'solid-js'
 
 import { createRef, StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
@@ -37,7 +38,7 @@ describe('TurnNavigator', () => {
     Object.defineProperty(scroller, 'clientHeight', { get: () => { throw new Error('viewport height read') } })
 
     view.rerender(<TurnNavigator items={items} activeTurn={1_000} busyTurn={null} onNavigate={onNavigate} t={t} />)
-    act(() => { observer.resize(300) })
+    act(() => { observer.resize(300); flush() })
 
     expect(scroller.scrollTop).toBe(9_702)
     expect(scrollTo).not.toHaveBeenCalled()
@@ -76,15 +77,16 @@ describe('TurnNavigator', () => {
       </StrictMode>,
     )
     const first = await view.findByRole('button', { name: '跳转到第 1 轮' })
-    act(() => { first.focus() })
+    act(() => { first.focus(); flush() })
     await act(async () => { ref.current?.scrollToTurn(900) })
 
     expect(document.activeElement).toBe(first)
     expect(first.isConnected).toBe(true)
     expect(view.getByRole('button', { name: '跳转到第 900 轮' })).toBeTruthy()
     fireEvent.pointerMove(view.getByRole('button', { name: '跳转到第 900 轮' }))
+    flush()
     expect(view.getByRole('tooltip').textContent).toBe('prompt 900')
-    act(() => { first.blur() })
+    act(() => { first.blur(); flush() })
     expect(first.isConnected).toBe(false)
   })
 
@@ -130,10 +132,12 @@ describe('TurnNavigator', () => {
     fireEvent.pointerEnter(nav)
     fireEvent.pointerEnter(twentieth)
     fireEvent.pointerMove(twentieth)
+    flush()
     expect(view.getByRole('tooltip').textContent).toBe('prompt 20')
 
     scroller.scrollTop = 100
     fireEvent.scroll(scroller)
+    flush()
     fireEvent.pointerEnter(view.getByRole('button', { name: '跳转到第 30 轮' }))
     expect(view.getByRole('tooltip').textContent).toBe('prompt 20')
 
@@ -142,6 +146,7 @@ describe('TurnNavigator', () => {
     const previewId = view.getByRole('tooltip').id
     scroller.scrollTop = 600
     fireEvent.scroll(scroller)
+    flush()
     const underPointer = view.getByRole('button', { name: '跳转到第 70 轮' })
     fireEvent.pointerEnter(underPointer)
     expect(document.activeElement).toBe(focused)
@@ -149,6 +154,7 @@ describe('TurnNavigator', () => {
     expect(focused.getAttribute('aria-describedby')).toBe(previewId)
 
     fireEvent.pointerMove(underPointer)
+    flush()
     expect(view.getByRole('tooltip').textContent).toBe('prompt 70')
     expect(underPointer.getAttribute('aria-describedby')).toBe(previewId)
   })

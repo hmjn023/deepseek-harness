@@ -1543,6 +1543,7 @@ describe('ChatView', () => {
     const second = view.getByRole('button', { name: '跳转到第 2 轮' })
     expect(second.getAttribute('aria-current')).toBe('true')
     fireEvent.focus(first)
+    flushSolid()
     const preview = view.getByRole('tooltip')
     expect(preview.textContent).toContain('first prompt')
     expect(preview.textContent).toContain('first response')
@@ -1611,6 +1612,7 @@ describe('ChatView', () => {
     const third = view.getByRole('button', { name: '跳转到第 3 轮' })
     expect(third.getAttribute('aria-current')).toBe('true')
     fireEvent.focus(first)
+    flushSolid()
     // An unloaded turn previews both sides from the outline.
     expect(view.getByRole('tooltip').textContent).toContain('first prompt from outline')
     expect(view.getByRole('tooltip').textContent).toContain('first answer from outline')
@@ -1743,14 +1745,17 @@ describe('ChatView', () => {
     expect(latest.getAttribute('aria-current')).toBe('true')
     scroller.scrollTop = 0
     fireEvent.scroll(scroller)
+    flushSolid()
     expect(scroller.className).toContain('fadeBottom')
     expect(scroller.className).not.toContain('fadeTop')
 
     scroller.scrollTop = 150
     fireEvent.scroll(scroller)
+    flushSolid()
     expect(scroller.className).toContain('fadeTop')
     expect(scroller.className).toContain('fadeBottom')
     fireEvent.pointerMove(within(nav).getByRole('button', { name: '加载并跳转到第 25 轮' }))
+    flushSolid()
     expect(view.getByRole('tooltip').textContent).toContain('p25')
   })
 
